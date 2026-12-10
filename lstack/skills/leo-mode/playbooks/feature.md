@@ -2,7 +2,7 @@
 
 **You own the design. Plan, review, verify.** Delegate implementation. Stay in the lead.
 
-Start from the approved design.md (SKILL.md § Team flow). Work in a `.claude/worktrees/<slug>` worktree on `feature/<slug>` from `leo`, and make it live with `scripts/ndev use <slug>`.
+Start from the approved design.md (SKILL.md § Team flow). Work in a `.claude/worktrees/<slug>` worktree on `feature/<slug>` from `leo`, and make it the live mutagen session (SKILL.md § Team flow, Sync).
 
 1. Trace the affected subsystem, plus the KB entries dev-flow phase 0 surfaced.
 2. `architect` for the shape. Turn design.md's success criteria into a Playwright spec (per `dev-integration-testing`) and Django test cases. That is the bar for every later step. dev-flow phase 2 writes `plan.md`, with an estimate of non-doc lines and the commit and push batches it implies.

@@ -3,73 +3,125 @@
 # Install at ~/bin/devctl on the VM, outside the mutagen-synced checkout,
 # so an agent cannot change what it is allowed to run.
 #
-# Assumes the existing layout: tmux session 0, pane 0 runs the Django
-# runserver, pane 1 runs `npm start`, both in shells with the venv sourced.
+#   devctl status                      tmux panes, runserver port and HTTP code, npm watcher
+#   devctl restart server [port]       restart runserver (default: the port it ran on, else 9183)
+#   devctl restart npm                 restart `npm run start`
+#   devctl logs server|npm [lines]     last lines of that pane
+#   devctl test [tw|sea] <label>       manage.py test with the TW or SEA venv (default tw)
+#
+# Panes live in tmux session 0 and are told apart by working directory:
+# runserver in django/, `npm run start` in django/templates/.
 set -euo pipefail
 
 REPO=/home/leo/projects/scpbackend
 SESSION=0
-SERVER_PANE="$SESSION.0"
-NPM_PANE="$SESSION.1"
-PORT="${DEVCTL_PORT:-9183}"
-VENV_ACTIVATE="${DEVCTL_VENV:-/home/leo/venvs/scpbackend/bin/activate_leo}"
+SERVER_DIR=$REPO/django
+NPM_DIR=$REPO/django/templates
+DEFAULT_PORT=9183
+VENV_DIR=/home/leo/venvs/scpbackend/bin
 TEST_SETTINGS=scpbackend.settings.test
 
-usage() {
-  echo "usage: devctl status | restart [server|npm] | logs [server|npm] [lines] | test <dotted.test.label>" >&2
-  exit 2
+usage() { sed -n '6,10p' "$0" | sed 's/^# //' >&2; exit 2; }
+
+pane_in() {
+  tmux list-panes -t "$SESSION" -F '#{pane_id} #{pane_current_path}' |
+    awk -v d="$1" '$2 == d { print $1; exit }'
 }
 
-pane_for() {
-  case "${1:-server}" in
-    server) echo "$SERVER_PANE" ;;
-    npm) echo "$NPM_PANE" ;;
+pane_of() {
+  local pane
+  case "$1" in
+    server) pane=$(pane_in "$SERVER_DIR") ;;
+    npm) pane=$(pane_in "$NPM_DIR") ;;
     *) usage ;;
+  esac
+  [[ -n "$pane" ]] || { echo "devctl: no pane of session $SESSION is in the $1 directory" >&2; exit 1; }
+  echo "$pane"
+}
+
+runserver_port() {
+  pgrep -af 'manage.py runserver' | grep -oE 'runserver ([0-9.]+:)?[0-9]+' | awk -F'[ :]' '{ print $NF; exit }'
+}
+
+site_of() {
+  case "$1" in
+    9183) echo leo.jambolive.tv ;;
+    8183) echo leo2.jambolive.tv ;;
+    *) echo "unknown site" ;;
   esac
 }
 
 status() {
-  tmux list-panes -t "$SESSION" -F 'pane #{pane_index}: #{pane_current_command}'
-  code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" || true)
-  echo "http://127.0.0.1:$PORT/ -> ${code:-no response}"
+  local ok=0 port code
+  tmux list-panes -t "$SESSION" -F 'pane #{pane_index}: #{pane_current_command} in #{pane_current_path}'
+
+  port=$(runserver_port || true)
+  if [[ -z "$port" ]]; then
+    echo "server: DOWN (no runserver process)"; ok=1
+  else
+    code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "http://127.0.0.1:$port/" || true)
+    if [[ "$code" =~ ^[23] ]]; then
+      echo "server: up on :$port ($(site_of "$port")), HTTP $code"
+    else
+      echo "server: DOWN on :$port ($(site_of "$port")), HTTP ${code:-no response}"; ok=1
+    fi
+  fi
+
+  if pgrep -f "webpack.*--watch" >/dev/null; then
+    echo "npm: up (webpack --watch)"
+  else
+    echo "npm: DOWN (no webpack --watch process)"; ok=1
+  fi
+  return $ok
 }
 
 restart() {
-  local which="${1:-server}" pane cmd
-  pane=$(pane_for "$which")
+  local which=$1 pane cmd port
+  pane=$(pane_of "$which")
   case "$which" in
-    server) cmd="cd $REPO/django && python3 manage.py runserver $PORT" ;;
-    npm) cmd="cd $REPO/django/templates && npm start" ;;
+    server)
+      port=${2:-$(runserver_port || true)}
+      port=${port:-$DEFAULT_PORT}
+      [[ "$port" =~ ^(9183|8183)$ ]] || { echo "devctl: port must be 9183 or 8183" >&2; exit 2; }
+      cmd="python3 manage.py runserver $port"
+      ;;
+    npm) cmd="npm run start" ;;
   esac
   tmux send-keys -t "$pane" C-c
   sleep 1
   tmux send-keys -t "$pane" "$cmd" Enter
-  echo "restarted $which in pane $pane"
+  echo "restarted $which: $cmd"
 }
 
 logs() {
-  local pane lines="${2:-100}"
-  pane=$(pane_for "${1:-server}")
+  local pane lines=${2:-100}
+  pane=$(pane_of "$1")
   [[ "$lines" =~ ^[0-9]{1,4}$ ]] || usage
   tmux capture-pane -p -t "$pane" -S "-$lines"
 }
 
 run_test() {
-  local label="${1:-}"
+  local line=tw label activate
+  if [[ "${1:-}" == tw || "${1:-}" == sea ]]; then line=$1; shift; fi
+  label=${1:-}
   [[ "$label" =~ ^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$ ]] || {
     echo "devctl test: label must be a dotted test label like tests.test_account_role" >&2
     exit 2
   }
+  case "$line" in
+    tw) activate=$VENV_DIR/activate_leo ;;
+    sea) activate=$VENV_DIR/activate_leo_sea ;;
+  esac
   # shellcheck disable=SC1090
-  source "$VENV_ACTIVATE"
-  cd "$REPO/django"
+  source "$activate"
+  cd "$SERVER_DIR"
   exec python3 manage.py test "$label" --settings="$TEST_SETTINGS" --keepdb --noinput -v 2
 }
 
 case "${1:-}" in
   status) status ;;
-  restart) restart "${2:-server}" ;;
-  logs) logs "${2:-server}" "${3:-100}" ;;
-  test) run_test "${2:-}" ;;
+  restart) [[ $# -ge 2 ]] || usage; restart "$2" "${3:-}" ;;
+  logs) [[ $# -ge 2 ]] || usage; logs "$2" "${3:-100}" ;;
+  test) shift; run_test "$@" ;;
   *) usage ;;
 esac

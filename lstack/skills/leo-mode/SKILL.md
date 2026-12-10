@@ -39,8 +39,8 @@ scpbackend has a team process, `.claude/skills/dev-flow`. Playbooks run its phas
 |---|---|
 | Sites | `https://leo.jambolive.tv` → runserver `:9183`. `https://leo2.jambolive.tv` → runserver `:8183` |
 | VM checkout | `/home/leo/projects/scpbackend`, one checkout, the mutagen target. No worktrees on the VM |
-| Sync | One mutagen session is live at a time. `scripts/ndev use <slug>` makes `.claude/worktrees/<slug>` live, `scripts/ndev status` says which is live |
-| Server control | `ssh ndev devctl status / restart [server\|npm] / logs [server\|npm] [n] / test <label>`. Tests run `manage.py test`, not pytest |
+| Sync | One mutagen session, named `scpbackend-<slug>` and labelled `target=ndev`, is live at a time. Mode and ignores come from `~/.mutagen.yml`. To make `.claude/worktrees/<slug>` live: `mutagen sync pause --label-selector target=ndev`, then `mutagen sync resume scpbackend-<slug>` or, the first time, `mutagen sync create --name=scpbackend-<slug> --label=target=ndev .claude/worktrees/<slug> ndev:/home/leo/projects/scpbackend`, then `mutagen sync flush scpbackend-<slug>` |
+| Server control | Everything that needs `ssh ndev` goes through `ssh ndev devctl`: `status` (tmux panes, runserver port and HTTP code, npm watcher), `restart server [port]`, `restart npm`, `logs server\|npm [n]`, `test [tw\|sea] <label>`. Tests run `manage.py test`, not pytest |
 | Branches | `feature/<slug>` worktree from `leo` → merge into `leo`. Cherry-pick the same commits onto `leo_sea`. Never merge into `leo_sea` |
 | PRs | Opened automatically: `leo` → `verified/leo`, `leo_sea` → `verified/leo_sea`. The CI review merges a PR with no confirmed `high` and rejects the rest, with its verdict on a Trello card. False positives go in `.review-ack`. Release merges `verified/*` into master. Never touch master |
 | Commits | None until the feature is implemented and verified. ≤1500 lines per commit, ≤3000 cumulative per push. `docs/` and `django/docs/` don't count. Over 3000 → push in batches, the next after the previous PR merges |
