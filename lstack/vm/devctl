@@ -39,8 +39,17 @@ pane_of() {
   echo "$pane"
 }
 
+# The VM is shared, so only look at processes started from our own panes.
+pane_children() {
+  local pane pid
+  pane=$(pane_in "$1")
+  [[ -n "$pane" ]] || return 0
+  pid=$(tmux display-message -p -t "$pane" '#{pane_pid}')
+  ps -o args= --ppid "$pid" || true
+}
+
 runserver_port() {
-  pgrep -af 'manage.py runserver' | grep -oE 'runserver ([0-9.]+:)?[0-9]+' | awk -F'[ :]' '{ print $NF; exit }'
+  pane_children "$SERVER_DIR" | grep -oE 'runserver ([0-9.]+:)?[0-9]+' | awk -F'[ :]' '{ print $NF; exit }'
 }
 
 site_of() {
@@ -60,17 +69,17 @@ status() {
     echo "server: DOWN (no runserver process)"; ok=1
   else
     code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "http://127.0.0.1:$port/" || true)
-    if [[ "$code" =~ ^[23] ]]; then
+    if [[ "$code" =~ ^[1-4][0-9][0-9]$ ]]; then
       echo "server: up on :$port ($(site_of "$port")), HTTP $code"
     else
       echo "server: DOWN on :$port ($(site_of "$port")), HTTP ${code:-no response}"; ok=1
     fi
   fi
 
-  if pgrep -f "webpack.*--watch" >/dev/null; then
+  if pgrep -u "$(id -u)" -f "webpack.*--watch" >/dev/null && [[ -n "$(pane_children "$NPM_DIR")" ]]; then
     echo "npm: up (webpack --watch)"
   else
-    echo "npm: DOWN (no webpack --watch process)"; ok=1
+    echo "npm: DOWN (no webpack --watch from the npm pane)"; ok=1
   fi
   return $ok
 }
