@@ -1,0 +1,5 @@
+# Extra mutagen ignores for sessions `ndev` creates, one pattern per line.
+# ~/.mutagen.yml already ignores node_modules, .git, .vscode and __pycache__.
+
+# Migration files exist only on the VM (leo_migrations). Never sync over them.
+**/migrations/[0-9]*.py

@@ -39,7 +39,7 @@ scpbackend has a team process, `.claude/skills/dev-flow`. Playbooks run its phas
 |---|---|
 | Sites | `https://leo.jambolive.tv` → runserver `:9183`. `https://leo2.jambolive.tv` → runserver `:8183` |
 | VM checkout | `/home/leo/projects/scpbackend`, one checkout, the mutagen target. No worktrees on the VM |
-| Sync | mutagen sessions labelled `target=ndev`. One is live at a time. `mutagen sync list --label-selector target=ndev` says which |
+| Sync | One mutagen session is live at a time. `scripts/ndev new <slug>` makes the worktree and makes it live, `scripts/ndev use <slug>` switches, `scripts/ndev status` says which is live |
 | Server control | `ssh ndev devctl status / restart [server\|npm] / logs [server\|npm] [n] / test <label>`. Tests run `manage.py test`, not pytest |
 | Branches | `feature/<slug>` worktree from `leo` → merge into `leo`. Cherry-pick the same commits onto `leo_sea`. Never merge into `leo_sea` |
 | PRs | Opened automatically: `leo` → `verified/leo`, `leo_sea` → `verified/leo_sea`. The CI review merges a PR with no confirmed `high` and rejects the rest, with its verdict on a Trello card. False positives go in `.review-ack`. Release merges `verified/*` into master. Never touch master |
