@@ -31,19 +31,4 @@ By hand, once:
    ```
    If ssh cannot find `devctl`, put `export PATH="$HOME/bin:$PATH"` at the top of the VM's `~/.bashrc`, above the non-interactive guard.
 2. In scpbackend, add `"devctl"` to `REMOTE_ALLOWED_HEADS` in `.claude/hooks/pretooluse-guards.py`, and allow `Bash(ssh ndev devctl status)`, `Bash(ssh ndev devctl restart *)`, `Bash(ssh ndev devctl logs *)`, `Bash(ssh ndev devctl test *)` in `.claude/settings.local.json`.
-3. Mutagen defaults, in `~/.mutagen.yml`, so every session gets them:
-   ```yaml
-   sync:
-     defaults:
-       mode: "one-way-safe"
-       ignore:
-         vcs: true
-         paths:
-           - "node_modules"
-           - ".git"
-           - ".vscode"
-           - "__pycache__"
-           - "**/migrations/[0-9]*.py"   # VM-only, from leo_migrations
-   ```
-   Sessions also need `--label=target=ndev`, so one `mutagen sync pause --label-selector target=ndev` stops them all.
-4. Bitbucket token with `read:pullrequest:bitbucket` and `read:repository:bitbucket`: `security add-generic-password -s bbpr -a <atlassian email> -w`.
+3. Bitbucket token with `read:pullrequest:bitbucket` and `read:repository:bitbucket`: `security add-generic-password -s bbpr -a <atlassian email> -w`.
