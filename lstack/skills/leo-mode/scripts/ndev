@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # ndev: keep exactly one Mac worktree live on the ndev VM checkout.
 #
-#   ndev new <slug>    worktree .claude/worktrees/<slug> on feature/<slug> from leo, then `use` it
 #   ndev use <slug>    pause every other session syncing to the VM, resume or create this one, flush
 #   ndev status        every session that targets the VM checkout, and which one is live
 #   ndev flush         wait until the live session has synced
@@ -15,9 +14,10 @@ BETA_HOST=ndev
 BETA_PATH=/home/leo/projects/scpbackend
 LABEL=target=ndev
 MODE=${NDEV_MODE:-one-way-safe}
-IGNORE_FILE="$(cd "$(dirname "$0")" && pwd)/ndev.ignore"
+# Migration files exist only on the VM (leo_migrations). Never sync over them.
+IGNORES=('**/migrations/[0-9]*.py')
 
-usage() { sed -n '4,8p' "$0" | sed 's/^# //' >&2; exit 2; }
+usage() { sed -n '4,7p' "$0" | sed 's/^# //' >&2; exit 2; }
 run() { printf '+ %s\n' "$*" >&2; "$@"; }
 
 repo_root() {
@@ -36,17 +36,12 @@ vm_sessions() {
 {{end}}' | awk -F'\t' -v h="$BETA_HOST" -v p="$BETA_PATH" '$5 == h && $6 == p { print $1 "\t" $2 "\t" $3 "\t" $4 "\t" $7 }'
 }
 
-ignore_flags() {
-  [[ -f "$IGNORE_FILE" ]] || return 0
-  grep -v -E '^\s*(#|$)' "$IGNORE_FILE" | while read -r pattern; do printf -- '--ignore=%s\n' "$pattern"; done
-}
-
 cmd_use() {
   local slug=$1 name wt live_alpha flags=()
   check_slug "$slug"
   name=$(session_name "$slug")
   wt="$(repo_root)/.claude/worktrees/$slug"
-  [[ -d "$wt" ]] || { echo "ndev: no worktree at $wt (use: ndev new $slug)" >&2; exit 1; }
+  [[ -d "$wt" ]] || { echo "ndev: no worktree at $wt (create it with git worktree add first)" >&2; exit 1; }
 
   live_alpha=""
   while IFS=$'\t' read -r other paused _ alpha _; do
@@ -60,7 +55,7 @@ cmd_use() {
   if vm_sessions | cut -f1 | grep -qx "$name"; then
     run mutagen sync resume "$name"
   else
-    while read -r f; do flags+=("$f"); done < <(ignore_flags)
+    for p in "${IGNORES[@]}"; do flags+=("--ignore=$p"); done
     run mutagen sync create --name="$name" --label="$LABEL" --mode="$MODE" --ignore-vcs \
       ${flags[@]+"${flags[@]}"} "$wt" "$BETA_HOST:$BETA_PATH"
   fi
@@ -71,18 +66,6 @@ cmd_use() {
     echo "      when this worktree did not change them. Check conflicts with: mutagen sync list $name" >&2
   fi
   cmd_status
-}
-
-cmd_new() {
-  local slug=$1 root wt
-  check_slug "$slug"
-  root=$(repo_root)
-  wt="$root/.claude/worktrees/$slug"
-  if [[ ! -d "$wt" ]]; then
-    run git -C "$root" fetch origin leo
-    run git -C "$root" worktree add "$wt" -b "feature/$slug" origin/leo
-  fi
-  cmd_use "$slug"
 }
 
 cmd_status() {
@@ -108,7 +91,6 @@ cmd_rm() {
 }
 
 case "${1:-}" in
-  new) [[ $# -eq 2 ]] || usage; cmd_new "$2" ;;
   use) [[ $# -eq 2 ]] || usage; cmd_use "$2" ;;
   status) cmd_status ;;
   flush) cmd_flush ;;
