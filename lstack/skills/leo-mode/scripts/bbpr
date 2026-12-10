@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# bbpr: read-only Bitbucket pull request status for jambolive/scpbackend.
+#
+#   bbpr list <source-branch>   recent PRs from that branch, any state
+#   bbpr status <id>            state, branches, merge commit, link
+#   bbpr comments <id>          comments, with file:line for inline ones
+#   bbpr builds <id>            build statuses posted on the PR
+#
+# Credentials come from the macOS Keychain item "bbpr": the account is the
+# Atlassian email, the password an API token with read:pullrequest:bitbucket
+# and read:repository:bitbucket scopes.
+#   security add-generic-password -s bbpr -a <email> -w
+set -euo pipefail
+
+API=https://api.bitbucket.org/2.0/repositories/jambolive/scpbackend
+
+usage() { sed -n '4,7p' "$0" | sed 's/^# //' >&2; exit 2; }
+
+creds() {
+  local item
+  item=$(security find-generic-password -s bbpr 2>/dev/null) || {
+    echo "bbpr: no Keychain item 'bbpr'. Create it with: security add-generic-password -s bbpr -a <email> -w" >&2
+    exit 3
+  }
+  ACCOUNT=$(sed -n 's/^ *"acct"<blob>="\(.*\)"$/\1/p' <<<"$item")
+  TOKEN=$(security find-generic-password -s bbpr -w)
+}
+
+api() {
+  local path=$1; shift
+  curl -fsS -G -u "$ACCOUNT:$TOKEN" "$API$path" "$@"
+}
+
+need_id() { [[ "${1:-}" =~ ^[0-9]+$ ]] || usage; }
+
+cmd=${1:-}; arg=${2:-}
+[[ -n "$cmd" ]] || usage
+creds
+
+case "$cmd" in
+  list)
+    [[ "$arg" =~ ^[A-Za-z0-9._/-]+$ ]] || usage
+    api /pullrequests \
+      --data-urlencode "q=source.branch.name=\"$arg\"" \
+      --data-urlencode "sort=-updated_on" \
+      -d pagelen=10 -d state=OPEN -d state=MERGED -d state=DECLINED -d state=SUPERSEDED |
+      jq -r '.values[] | [.id, .state, .source.branch.name + " -> " + .destination.branch.name, .updated_on[0:16], .title] | @tsv'
+    ;;
+  status)
+    need_id "$arg"
+    api "/pullrequests/$arg" |
+      jq '{id, state, title, source: .source.branch.name, destination: .destination.branch.name,
+           merge_commit: .merge_commit.hash, reason, updated_on, link: .links.html.href}'
+    ;;
+  comments)
+    need_id "$arg"
+    api "/pullrequests/$arg/comments" -d pagelen=100 |
+      jq -r '.values[] | select(.deleted | not) |
+        "--- #\(.id) \(.user.display_name) \(.created_on[0:16])" +
+        (if .inline then " \(.inline.path):\(.inline.to // .inline.from)" else "" end) +
+        "\n\(.content.raw)"'
+    ;;
+  builds)
+    need_id "$arg"
+    api "/pullrequests/$arg/statuses" -d pagelen=50 |
+      jq -r '.values[] | [.state, .name, .updated_on[0:16], .url] | @tsv'
+    ;;
+  *) usage ;;
+esac

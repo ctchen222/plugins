@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# pushcheck <base-ref>: check unpushed commits against scpbackend's CI size
+# breakers before a push. Counts added + deleted lines, skipping docs/ and
+# django/docs/, which the breakers ignore.
+#   per commit  <= 1500
+#   cumulative  <= 3000
+# Exit 0 when both hold, 1 when either is over.
+set -euo pipefail
+
+PER_COMMIT=1500
+CUMULATIVE=3000
+base="${1:?usage: pushcheck <base-ref>, e.g. origin/leo}"
+git rev-parse --verify --quiet "$base" >/dev/null || { echo "pushcheck: unknown ref $base" >&2; exit 2; }
+
+count() {
+  awk -F'\t' '$1 != "-" && $3 !~ /^(django\/)?docs\// { n += $1 + $2 } END { print n + 0 }'
+}
+
+status=0
+total=0
+printf '%-10s %6s  %s\n' commit lines subject
+while read -r sha; do
+  n=$(git show --numstat --format= "$sha" | count)
+  total=$((total + n))
+  flag=""
+  if (( n > PER_COMMIT )); then flag="  OVER $PER_COMMIT"; status=1; fi
+  printf '%-10s %6d  %s%s\n' "${sha:0:10}" "$n" "$(git log -1 --format=%s "$sha")" "$flag"
+done < <(git rev-list --reverse --no-merges "$base"..HEAD)
+
+cumulative=$(git diff --numstat "$base"...HEAD | count)
+flag=""
+if (( cumulative > CUMULATIVE )); then flag="  OVER $CUMULATIVE: push in batches"; status=1; fi
+printf '%-10s %6d%s\n' cumulative "$cumulative" "$flag"
+exit $status

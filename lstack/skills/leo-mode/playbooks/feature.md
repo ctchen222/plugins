@@ -16,7 +16,7 @@ Start from the approved design.md (SKILL.md § Team flow). Work in a `.claude/wo
 6. Finish per dev-flow, rerunning step 5 after any code change: phase 4 (`/simplify`), phase 5 (`/doc-generator`, then align design.md and plan.md once), phase 6 (KB drafts, written only with Leo's approval), phase 7 (`/pre-push-review`, every `high` fixed).
 7. Commit into small, ordered commits within the size limits (SKILL.md § Team flow). Use the **sequence-verifiable-units** principle skill so each commit stands on its own.
 8. If the design is contested, `interrogate` before shipping.
-9. Merge `feature/<slug>` into `leo` and cherry-pick the same commits onto `leo_sea`. Push only after Leo says go. The PRs to `verified/leo` and `verified/leo_sea` open themselves.
+9. Merge `feature/<slug>` into `leo` and cherry-pick the same commits onto `leo_sea`. Run **Opening a PR**, which pushes after Leo says go and hands off to **Babysit**.
 
 Code-coupled work (one feature, one migration) goes to a single owner with the checkpoint inline. That owner fans out internally after the blocking phase. Parent-level fan-out is for slices that produce independent artifacts (audits, cross-subsystem investigations, competing experiments). Rewrite the checkpoint at phase boundaries. Spawn a fresh owner rather than chaining interrupts.
 
