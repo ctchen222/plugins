@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# devctl: the only remote command a leo-mode agent may run on ndev.
+# Install at ~/bin/devctl on the VM, outside the mutagen-synced checkout,
+# so an agent cannot change what it is allowed to run.
+#
+# Assumes the existing layout: tmux session 0, pane 0 runs the Django
+# runserver, pane 1 runs `npm start`, both in shells with the venv sourced.
+set -euo pipefail
+
+REPO=/home/leo/projects/scpbackend
+SESSION=0
+SERVER_PANE="$SESSION.0"
+NPM_PANE="$SESSION.1"
+PORT="${DEVCTL_PORT:-9183}"
+VENV_ACTIVATE="${DEVCTL_VENV:-/home/leo/venvs/scpbackend/bin/activate_leo}"
+TEST_SETTINGS=scpbackend.settings.test
+
+usage() {
+  echo "usage: devctl status | restart [server|npm] | logs [server|npm] [lines] | test <dotted.test.label>" >&2
+  exit 2
+}
+
+pane_for() {
+  case "${1:-server}" in
+    server) echo "$SERVER_PANE" ;;
+    npm) echo "$NPM_PANE" ;;
+    *) usage ;;
+  esac
+}
+
+status() {
+  tmux list-panes -t "$SESSION" -F 'pane #{pane_index}: #{pane_current_command}'
+  code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" || true)
+  echo "http://127.0.0.1:$PORT/ -> ${code:-no response}"
+}
+
+restart() {
+  local which="${1:-server}" pane cmd
+  pane=$(pane_for "$which")
+  case "$which" in
+    server) cmd="cd $REPO/django && python3 manage.py runserver $PORT" ;;
+    npm) cmd="cd $REPO/django/templates && npm start" ;;
+  esac
+  tmux send-keys -t "$pane" C-c
+  sleep 1
+  tmux send-keys -t "$pane" "$cmd" Enter
+  echo "restarted $which in pane $pane"
+}
+
+logs() {
+  local pane lines="${2:-100}"
+  pane=$(pane_for "${1:-server}")
+  [[ "$lines" =~ ^[0-9]{1,4}$ ]] || usage
+  tmux capture-pane -p -t "$pane" -S "-$lines"
+}
+
+run_test() {
+  local label="${1:-}"
+  [[ "$label" =~ ^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$ ]] || {
+    echo "devctl test: label must be a dotted test label like tests.test_account_role" >&2
+    exit 2
+  }
+  # shellcheck disable=SC1090
+  source "$VENV_ACTIVATE"
+  cd "$REPO/django"
+  exec python3 manage.py test "$label" --settings="$TEST_SETTINGS" --keepdb --noinput -v 2
+}
+
+case "${1:-}" in
+  status) status ;;
+  restart) restart "${2:-server}" ;;
+  logs) logs "${2:-server}" "${3:-100}" ;;
+  test) run_test "${2:-}" ;;
+  *) usage ;;
+esac

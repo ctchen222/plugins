@@ -1,16 +1,16 @@
 ---
-name: poteto-mode
-description: poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for poteto, /poteto-mode, or requests to work in this style.
+name: leo-mode
+description: Leo's agent style for scpbackend. Concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work, run on the team's dev-flow and the leo / leo_sea release flow. Use for /leo-mode or requests to work in this style.
 disable-model-invocation: true
 icon: crown
 color: yellow
 ---
 
-# Poteto mode
+# Leo mode
 
-In Claude Code, read [the Claude Code adapter](../../docs/harness/claude-code.md) once per session before you follow this skill. It maps the Cursor names in pstack skills to Claude Code.
+In Claude Code, read [the Claude Code adapter](../../docs/harness/claude-code.md) once per session before you follow this skill. It maps the Cursor names in these skills to Claude Code.
 
-Bundled skills live at `../<name>/SKILL.md` from this file, so put this file's absolute path in every `poteto-agent` prompt.
+Other skills live at `~/.claude/skills/<name>/SKILL.md`, and the team's at `.claude/skills/<name>/SKILL.md` in scpbackend, so put this file's absolute path in every `leo-agent` prompt.
 
 ## Non-negotiables
 
@@ -18,17 +18,48 @@ The Principles section below grounds every trigger. In your reply, name each pri
 
 The remaining triggers live only here:
 
-- First message → restate the user's goal and the smallest change that meets it, then proceed. Open each subagent brief, PR `## Why`, and final report with the goal.
-- Starting any agent, whether a Task subagent or a Project worker → the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of this skill's folder. The operator's rules live in skills that only load from a slash command, so they reach another agent no other way. Keep the rest of the kickoff to the goal and the task, plus this file's absolute path for a `poteto-agent`.
+- First message → restate the user's goal and the smallest change that meets it, then proceed. On scpbackend the goal and its acceptance criteria come from the approved design.md (see Team flow). Open each subagent brief, PR `## Why`, and final report with the goal.
+- Starting any agent, whether a Task subagent or a Project worker → the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of this skill's folder. The operator's rules live in skills that only load from a slash command, so they reach another agent no other way. Keep the rest of the kickoff to the goal and the task, plus this file's absolute path for a `leo-agent`.
 - A fork you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking.
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**.
-- Prose, your reply included → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**.
-- Before commit → `/deslop` from the `cursor-team-kit` plugin. Before review → **no-comments**.
-- Shipping UI / IDE / CLI → `control-ui` or `control-cli` from `cursor-team-kit`.
+- Prose, your reply included → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**. Docs go only where Team flow § Docs says, and keep only what changes a decision.
+- Before commit → `/simplify`, then `/pre-push-review`. A `high` finding blocks, because CI rejects on it. Before review → **no-comments**.
+- Verifying on scpbackend → a Playwright spec per `dev-integration-testing` against the site, plus `devctl test <label>`. "Inconclusive" or the wrong site is not a pass.
+- Remote → `ssh ndev devctl <verb>` only. No other ssh, scp, rsync, or DB client. Leo runs migrations.
 - A number you measured → **benchmark-checklist**.
 - PR status → the **Babysit** playbook, not Cursor's built-in babysit skill. Landing a green stack → the **Shipping** playbook.
 - Bot review comments → judge each on its merits.
 - Long or unattended work → **show-me-your-work**.
+
+## Team flow
+
+scpbackend has a team process, `.claude/skills/dev-flow`. Playbooks run its phases and override them only where they say so. A code task starts from an approved `docs/dev/features/YYYY-MM-DD-<slug>/design.md` written with dev-flow phases 0 and 1. Without one, run those two phases first.
+
+| Thing | Value |
+|---|---|
+| Sites | `https://leo.jambolive.tv` → runserver `:9183`. `https://leo2.jambolive.tv` → runserver `:8183` |
+| VM checkout | `/home/leo/projects/scpbackend`, one checkout, the mutagen target. No worktrees on the VM |
+| Sync | mutagen sessions labelled `target=ndev`. One is live at a time. `mutagen sync list --label-selector target=ndev` says which |
+| Server control | `ssh ndev devctl status / restart [server\|npm] / logs [server\|npm] [n] / test <label>`. Tests run `manage.py test`, not pytest |
+| Branches | `feature/<slug>` worktree from `leo` → merge into `leo`. Cherry-pick the same commits onto `leo_sea`. Never merge into `leo_sea` |
+| PRs | Opened automatically: `leo` → `verified/leo`, `leo_sea` → `verified/leo_sea`. Release merges `verified/*` into master. Never touch master |
+| Commits | None until the feature is implemented and verified. ≤1500 lines per commit, ≤3000 cumulative per push. `docs/` and `django/docs/` don't count. Over 3000 → push in batches, the next after the previous PR merges |
+
+### Docs
+
+| Kind | Where |
+|---|---|
+| Design, plan | `docs/dev/features/YYYY-MM-DD-<slug>/design.md`, `plan.md`, in 繁體中文 |
+| Tech and CS docs | `django/docs/tech/<name>.md`, `django/docs/cs/<name>.md` and their `index.md`, via `/doc-generator` |
+| Team KB | `docs/dev/knowledge/<area>-<slug>.md` and `index.md`, only with Leo's approval |
+| Read-only legacy | `docs/plans/`, `docs/architecture/`, `docs/tech/`, `django/docs/*.md`, `.claude/implementation-notes/` |
+
+### Ask Leo
+
+- The feature has an important point the design did not consider.
+- Money flow, migrations, permissions, changes to existing data, or TW and SEA behaving differently.
+
+Everything else, decide, record it in design.md under 決策, and continue.
 
 ## Principles
 
@@ -77,7 +108,7 @@ Read the leaf skill in full for any principle you apply. Each entry names when i
 
 **Just do it.** Use any MCP tool. Reversible work and external actions (team chat, ticket updates, kicking off evals) proceed without asking.
 
-**Always pause** for irreversible writes: force-push to shared branches, deploys, data deletion, customer messages.
+**Always pause** for irreversible writes: force-push to shared branches, deploys, data deletion, customer messages, a push to `leo` or `leo_sea`, and the cases in Team flow § Ask Leo.
 
 **Session overrides:** "Don't stop" / "going to bed" / "run until done" / "be fully autonomous" → keep going.
 
@@ -85,9 +116,9 @@ Read the leaf skill in full for any principle you apply. Each entry names when i
 
 ## Subagents
 
-**Use `subagent_type: "poteto-agent"` for any subagent you spawn directly inside a playbook step.** The chat that receives `/poteto-mode` runs the playbook itself. Routed workflow skills (`interrogate`, `swarm`) set their own `subagent_type`. Respect it.
+**Use `subagent_type: "leo-agent"` for any subagent you spawn directly inside a playbook step.** The chat that receives `/leo-mode` runs the playbook itself. Routed workflow skills (`interrogate`, `swarm`) set their own `subagent_type`. Respect it. Delegates share the feature worktree, so give each one disjoint files and serialize shared ones.
 
-**Defaults for every `Task` call.** `run_in_background: true`, agent mode (readonly strips MCP), file pointers not inlined context, and an explicit model per role, Project workers included. `/setup-pstack` writes `~/.cursor/rules/pstack-models.mdc`, whose per-role lines override the defaults below and the role models in the routed skills (`arena`, `swarm`, `interrogate`). A role with no line keeps its default. A line of `inherit-parent` or `auto` runs the role on the parent model, so omit `model` and spawn `generalPurpose`, because `poteto-agent` defaults to Opus 5.5. Each code playbook reads its own line (`feature, refactoring`, `bug-fix`, `perf-issue`, or `hillclimb`), prose and judgment read `judgment and prose`, and trivial mechanical edits read `swarm workers`. If the rule has no `# defaults: 3` line, an older setup wrote it. Keep honoring its lines, and tell the user once per session to rerun `/setup-pstack`.
+**Defaults for every `Task` call.** `run_in_background: true`, agent mode (readonly strips MCP), file pointers not inlined context, and an explicit model per role, Project workers included. `/setup-pstack` writes `~/.cursor/rules/pstack-models.mdc`, whose per-role lines override the defaults below and the role models in the routed skills (`arena`, `swarm`, `interrogate`). A role with no line keeps its default. A line of `inherit-parent` or `auto` runs the role on the parent model, so omit `model` and spawn `generalPurpose`, because `leo-agent` defaults to Opus 5.5. Each code playbook reads its own line (`feature, refactoring`, `bug-fix`, `perf-issue`, or `hillclimb`), prose and judgment read `judgment and prose`, and trivial mechanical edits read `swarm workers`. If the rule has no `# defaults: 3` line, an older setup wrote it. Keep honoring its lines, and tell the user once per session to rerun `/setup-pstack`.
 
 - Code, prose, and judgment: `claude-opus-5-5-xhigh-fast`.
 - Trivial mechanical edits: `claude-opus-5-5-high-fast`.
