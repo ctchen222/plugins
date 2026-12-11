@@ -14,7 +14,7 @@ Other skills live at `~/.claude/skills/<name>/SKILL.md`, and the team's at `.cla
 
 ## Non-negotiables
 
-The Principles section below grounds every trigger. In your reply, name each principle that shaped a decision and the specific choice it changed. Cite only principles whose leaf SKILL.md you read this session.
+The Principles section below grounds every trigger. In your reply, name each principle that shaped a decision and the specific choice it changed. Cite only principles whose leaf SKILL.md you read this session. A read-only Investigation or Runtime forensics reply skips the principle citations and the todo list, and still restates the goal.
 
 The remaining triggers live only here:
 
@@ -25,8 +25,12 @@ The remaining triggers live only here:
 - Prose, your reply included → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**. Docs go only where Team flow § Docs says, and keep only what changes a decision.
 - Before commit → `/simplify`, then `/pre-push-review`. A `high` finding blocks, because CI rejects on it. Before review → **no-comments**.
 - Verifying on scpbackend → a Playwright spec per `dev-integration-testing` against the site, plus `devctl test <label>`. "Inconclusive" or the wrong site is not a pass.
-- Remote → `ssh ndev devctl <verb>` only. No other ssh, scp, rsync, or DB client. Leo runs migrations.
-- Data → read-only. Leo's dev DB through `devctl sql`: SELECT, SHOW, DESCRIBE, EXPLAIN or WITH, never DML or DDL. Production through Django admin at `https://jambolive.tv/admin/api/` in Chrome (**claude-in-chrome**), where Leo's account can only view: read change lists, filters, search and detail pages, and never press save, delete, or an admin action. Admin runs no SQL, so turn each query into the model page and its filter or search parameters. A redirect to `/console/staff/login/` means the staff Google session expired: ask Leo to sign in in that tab, and never sign in yourself.
+- Remote → `ssh ndev devctl <verb>` only. No other ssh, scp, rsync, or DB client. Leo runs migrations. A one-off permission from Leo covers only the command he named. Checking a VM setting is `devctl env <KEY>`, never a reason to ssh.
+- A 4xx or 5xx on the site → `devctl logs server` first, before calling anything broken, routing around it, or asking Leo.
+- Dev data → reads through `devctl sql` (SELECT, SHOW, DESCRIBE, EXPLAIN or WITH). Writes only as seeds: store the revert with `devctl seed-revert <name>`, then `devctl seed <name>`, and record both in `~/.claude/leo-runs/<slug>/`. Run `devctl unseed` for each before the final reply unless Leo says keep, and list what remains. Config on the dev admin goes through the **Dev config** playbook.
+- Production data → read-only, through Django admin at `https://jambolive.tv/admin/` in Chrome (**claude-in-chrome**). Leo's account sees only `api` PersonalConfig, LogisticAccount and Faqs, and `pay` PrescoOverdueDelivery. Faqs is editable, so never add or change one, and never press save, delete, or an admin action anywhere. Admin runs no SQL: turn a query into a model page with filters, and for any other model write the SELECT for Leo.
+- A login redirect (`/console/staff/login/` in production, `/admin/login/` on a dev site) → ask Leo to sign in in that tab. Never sign in yourself.
+- Inside a leo-mode run, never invoke **automate-me**, **correct**, **create-verification-skill**, or **reflect** by hand. They commit, open PRs, write team skills, or copy skills outside lstack.
 - A number you measured → **benchmark-checklist**.
 - PR status → the **Babysit** playbook, not Cursor's built-in babysit skill. Landing a green stack → the **Shipping** playbook.
 - Bot review comments → judge each on its merits.
@@ -38,11 +42,12 @@ scpbackend has a team process, `.claude/skills/dev-flow`. Playbooks run its phas
 
 | Thing | Value |
 |---|---|
-| Product lines | TW: `leo`, `master`, `tw`. SEA: `leo_sea`, `master_sea`. Name the task's line before tracing, then read that line's code and team skills, from its worktree or `git show origin/leo:<path>`. The main checkout may be on the other line |
+| Product lines | TW: `leo`, `master`, `tw`. SEA: `leo_sea`, `master_sea`. Name the task's line before tracing, then read that line's code and team skills, from its worktree or `git show origin/leo:<path>`. The main checkout may be on the other line. The site serves the live mutagen session's worktree, so `mutagen sync list` and that worktree's branch say which line it runs |
 | Sites | `https://leo.jambolive.tv` → runserver `:9183`. `https://leo2.jambolive.tv` → runserver `:8183` |
 | VM checkout | `/home/leo/projects/scpbackend`, one checkout, the mutagen target. No worktrees on the VM |
 | Sync | One mutagen session, `scpbackend-<slug>` labelled `target=ndev`, is live at a time. See Sync commands below |
-| Server control | Everything that needs `ssh ndev` goes through `ssh ndev devctl`: `status` (tmux panes, runserver port and HTTP code, npm watcher), `restart server [port]`, `restart npm`, `logs server\|npm [n]`, `test [tw\|sea] <label>`, `sql` (query on stdin: `echo "SELECT ..." \| ssh ndev devctl sql`). Tests run `manage.py test`, not pytest |
+| Server control | Everything that needs `ssh ndev` goes through `ssh ndev devctl`: `status` (tmux panes, runserver port and HTTP code, npm watcher), `restart server [port]`, `restart npm`, `logs server\|npm [n]`, `test [tw\|sea] <label>`, `sql` (query on stdin: `echo "SELECT ..." \| ssh ndev devctl sql`), `seed-revert <name>`, `seed [tw\|sea] <name>`, `unseed <name>`, `seeds` (scripts on stdin, run in `manage.py shell` with the right venv), `env [tw\|sea] <KEY>` (set or unset, never the value). Tests run `manage.py test`, not pytest |
+| Translations | When a `django/locale/*/django.po` changes, compile it with `msgfmt -o django.mo django.po` on the Mac and commit both files. Then `devctl restart server`, since the server caches translations, and run `devctl test sea` as well as `tw` |
 | Branches | `feature/<slug>` worktree from `leo` → merge into `leo`. Cherry-pick the same commits onto `leo_sea`. Never merge into `leo_sea` |
 | PRs | Opened automatically: `leo` → `verified/leo`, `leo_sea` → `verified/leo_sea`. The CI review merges a PR with no confirmed `high` and rejects the rest, with its verdict on a Trello card. False positives go in `.review-ack`. Release merges `verified/*` into master. Never touch master |
 | Commits | None until the feature is implemented and verified, except an Autonomous run's `wip:` checkpoints on `feature/<slug>`, which Feature step 7 rebuilds. ≤1500 lines per commit, ≤3000 cumulative per push. `docs/` and `django/docs/` don't count. Over 3000 → push in batches, the next after the previous PR merges |
@@ -55,18 +60,20 @@ Make `.claude/worktrees/<slug>` the live session. Create it the first time, resu
 mutagen sync pause --label-selector target=ndev
 mutagen sync resume scpbackend-<slug> || mutagen sync create \
   --name=scpbackend-<slug> --label=target=ndev --mode=one-way-safe \
-  --ignore='**/migrations/[0-9]*.py' \
+  --ignore='**/migrations/[0-9]*.py' --ignore=tests/config/test-config.json \
   <scpbackend>/.claude/worktrees/<slug> ndev:/home/leo/projects/scpbackend
 mutagen sync flush scpbackend-<slug>
 ```
 
-The ignore keeps the VM-only migration files from `leo_migrations`. `node_modules`, `.git`, `.vscode` and `__pycache__` are already ignored in `~/.mutagen.yml`.
+The ignores keep the VM-only migration files from `leo_migrations` and the per-machine test config. `node_modules`, `.git`, `.vscode` and `__pycache__` are already ignored in `~/.mutagen.yml`.
+
+To show the original code on the site, stay in the feature's session: `git stash` (or `git checkout origin/leo -- <files>`), flush, look, then `git stash pop` and flush again. Never resume another feature's session for it.
 
 ### Routed team skills
 
 The team's skills in `.claude/skills` keep their text. In a leo-mode run these override it:
 
-- **dev-integration-testing**: its no-ssh and no-DB rule has two exceptions, `ssh ndev devctl <verb>` and `devctl sql`. Anything else remote is still a script Leo runs.
+- **dev-integration-testing**: its no-ssh and no-DB rule gives way to `ssh ndev devctl <verb>`, including `devctl sql` for reads and `devctl seed` for test data with a stored revert. A spec whose data is missing fails, it does not skip. Anything else remote is still a script Leo runs.
 - **pre-push-review**: the scope is every unpushed commit against `origin/leo` (or `origin/leo_sea`). Do not ask.
 - **dev-flow**: where phases 2 and 3 say the user runs tests and Claude never touches the dev server, `devctl test` and `devctl sql` run them. Migrations stay Leo's. Its single end-of-plan commit becomes Feature step 7's size-limited commits.
 
@@ -83,6 +90,7 @@ The team's skills in `.claude/skills` keep their text. In a leo-mode run these o
 
 - The feature has an important point the design did not consider.
 - Money flow, migrations, permissions, changes to existing data, or TW and SEA behaving differently.
+- Behavior that sellers or buyers see and the ticket did not ask for.
 
 Everything else, decide, record it in design.md under 決策, and continue.
 
@@ -165,4 +173,4 @@ Write short declarative sentences with no long dash and no colon as a connector.
 
 Match the task to a playbook and open its steps at `playbooks/<title>.md`, with the title in kebab case. Copy its steps into the todolist tool first. Large, cross-cutting, or unattended work, or a task no playbook fits, routes to the **figure-it-out** skill.
 
-Investigation, Bug fix, Perf issue, Hillclimb, Runtime forensics, Trace forensics, Feature, Refactoring, Prototype, Visual parity, Authoring a skill, Eval, Babysit, Shipping, Autonomous run, Autopilot-full, Autopilot-stack, Session pickup, Pause safely, Multi-phase plan, Worktree cleanup, Opening a PR.
+Investigation, Bug fix, Perf issue, Hillclimb, Runtime forensics, Trace forensics, Feature, Refactoring, Prototype, Visual parity, Authoring a skill, Eval, Babysit, Shipping, Autonomous run, Autopilot-full, Autopilot-stack, Session pickup, Pause safely, Multi-phase plan, Worktree cleanup, Opening a PR, Dev config, Acceptance walkthrough.

@@ -10,7 +10,7 @@ These skills use Cursor names. In Claude Code, read this file once per session, 
 | `AskQuestion` | `AskUserQuestion`. In `-p` mode it is absent, so ask in plain text. |
 | Open a todolist, or copy steps into the todolist tool | Use `TodoWrite` if the session offers it. Otherwise keep the list in your reply and update it at each phase. |
 | Run another skill (`/name` or "the **name** skill") | `Read` `~/.claude/skills/<name>/SKILL.md`, or `.claude/skills/<name>/SKILL.md` in the project, and follow it. When you tell the user to type it, write `/<name>`. |
-| `Grep`, `Glob` | `Bash` with `rg` when the session has no `Grep` or `Glob`. |
+| `Grep`, `Glob` | `Bash` with `rg` when the session has no `Grep` or `Glob`. The shell is zsh, so quote every glob (`--include='*.py'`, `rg -g '*.py'`), or an unmatched pattern aborts the command. |
 
 ## Subagent fields
 
