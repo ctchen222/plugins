@@ -26,7 +26,7 @@ The remaining triggers live only here:
 - Before commit → `/simplify`, then `/pre-push-review`. A `high` finding blocks, because CI rejects on it. Before review → **no-comments**.
 - Verifying on scpbackend → a Playwright spec per `dev-integration-testing` against the site, plus `devctl test <label>`. "Inconclusive" or the wrong site is not a pass.
 - Remote → `ssh ndev devctl <verb>` only. No other ssh, scp, rsync, or DB client. Leo runs migrations.
-- Data → read-only. Leo's dev DB through `devctl sql`: SELECT, SHOW, DESCRIBE, EXPLAIN or WITH, never DML or DDL. Production through Django admin at `https://jambolive.tv/admin/api/` in Chrome (**claude-in-chrome**), where Leo's account can only view: read change lists, filters, search and detail pages, and never press save, delete, or an admin action. Admin runs no SQL, so turn each query into the model page and its filter or search parameters.
+- Data → read-only. Leo's dev DB through `devctl sql`: SELECT, SHOW, DESCRIBE, EXPLAIN or WITH, never DML or DDL. Production through Django admin at `https://jambolive.tv/admin/api/` in Chrome (**claude-in-chrome**), where Leo's account can only view: read change lists, filters, search and detail pages, and never press save, delete, or an admin action. Admin runs no SQL, so turn each query into the model page and its filter or search parameters. A redirect to `/console/staff/login/` means the staff Google session expired: ask Leo to sign in in that tab, and never sign in yourself.
 - A number you measured → **benchmark-checklist**.
 - PR status → the **Babysit** playbook, not Cursor's built-in babysit skill. Landing a green stack → the **Shipping** playbook.
 - Bot review comments → judge each on its merits.
@@ -68,6 +68,7 @@ The team's skills in `.claude/skills` keep their text. In a leo-mode run these o
 
 - **dev-integration-testing**: its no-ssh and no-DB rule has two exceptions, `ssh ndev devctl <verb>` and `devctl sql`. Anything else remote is still a script Leo runs.
 - **pre-push-review**: the scope is every unpushed commit against `origin/leo` (or `origin/leo_sea`). Do not ask.
+- **dev-flow**: where phases 2 and 3 say the user runs tests and Claude never touches the dev server, `devctl test` and `devctl sql` run them. Migrations stay Leo's. Its single end-of-plan commit becomes Feature step 7's size-limited commits.
 
 ### Docs
 
