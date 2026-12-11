@@ -21,6 +21,8 @@
 ln -s "$PWD/lstack/skills/leo-mode" ~/.claude/skills/leo-mode
 ln -s "$PWD/lstack/agents/leo-agent.md" ~/.claude/agents/leo-agent.md
 for s in show-me-your-work figure-it-out no-comments interrogate; do ln -sfn "$PWD/lstack/skills/$s" ~/.claude/skills/$s; done
+# shared skills link the adapter as ../../docs/harness/claude-code.md, which resolves under ~/.claude
+mkdir -p ~/.claude/docs/harness && ln -sfn "$PWD/lstack/docs/harness/claude-code.md" ~/.claude/docs/harness/claude-code.md
 ```
 
 leo-mode also uses the `principle-*`, `architect`, `arena`, `swarm`, `unslop`, `technical-writing`, `why`, `tdd`, and `benchmark-checklist` skills from `~/.claude/skills/`.

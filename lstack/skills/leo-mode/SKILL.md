@@ -8,7 +8,7 @@ color: yellow
 
 # Leo mode
 
-In Claude Code, read [the Claude Code adapter](../../docs/harness/claude-code.md) once per session before you follow this skill. It maps the Cursor names in these skills to Claude Code.
+In Claude Code, read [the Claude Code adapter](/Users/leochen/project/ctchen222-plugins/lstack/docs/harness/claude-code.md) once per session before you follow this skill. It maps the Cursor names in these skills to Claude Code.
 
 Other skills live at `~/.claude/skills/<name>/SKILL.md`, and the team's at `.claude/skills/<name>/SKILL.md` in scpbackend, so put this file's absolute path in every `leo-agent` prompt.
 
