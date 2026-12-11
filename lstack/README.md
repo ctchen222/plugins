@@ -33,17 +33,18 @@ By hand, once:
    ```
    If ssh cannot find `devctl`, put `export PATH="$HOME/bin:$PATH"` at the top of the VM's `~/.bashrc`, above the non-interactive guard.
 2. In scpbackend, add `"devctl"` to `REMOTE_ALLOWED_HEADS` in `.claude/hooks/pretooluse-guards.py`, and allow `Bash(ssh ndev devctl status)`, `Bash(ssh ndev devctl restart *)`, `Bash(ssh ndev devctl logs *)`, `Bash(ssh ndev devctl test *)` in `.claude/settings.local.json`.
-3. Read-only dev DB for `devctl sql`. As root on the VM, once:
-   ```sql
-   CREATE USER 'claude_ro'@'localhost' IDENTIFIED BY '<password>';
-   GRANT SELECT, SHOW VIEW ON scpbackend_leo.* TO 'claude_ro'@'localhost';
-   ```
-   Then `~/.config/devctl/mysql.cnf` (`chmod 600`):
-   ```ini
-   [client]
-   user=claude_ro
-   password=<password>
-   database=scpbackend_leo
+3. Read-only dev DB for `devctl sql`. The root credentials are already in the VM's `~/venvs/scpbackend/bin/postactivate_leo`, so one remote script creates a SELECT-only user with a random password and writes `~/.config/devctl/mysql.cnf` (`chmod 600`). Neither password is printed:
+   ```bash
+   ssh ndev 'bash -s' <<'SH'
+   set -euo pipefail
+   set -a; . ~/venvs/scpbackend/bin/postactivate_leo >/dev/null 2>&1; set +a
+   umask 077; rootcnf=$(mktemp); trap 'rm -f "$rootcnf"' EXIT
+   printf '[client]\nhost=%s\nuser=%s\npassword=%s\n' "$DATABASE_HOST" "$DATABASE_USER" "$DATABASE_PASSWORD" > "$rootcnf"
+   pw=$(openssl rand -hex 16)
+   mysql --defaults-extra-file="$rootcnf" -e "CREATE USER IF NOT EXISTS 'claude_ro'@'localhost' IDENTIFIED BY '$pw'; ALTER USER 'claude_ro'@'localhost' IDENTIFIED BY '$pw'; GRANT SELECT, SHOW VIEW ON \`$DATABASE_NAME\`.* TO 'claude_ro'@'localhost';"
+   mkdir -p ~/.config/devctl
+   printf '[client]\nhost=%s\nuser=claude_ro\npassword=%s\ndatabase=%s\n' "$DATABASE_HOST" "$pw" "$DATABASE_NAME" > ~/.config/devctl/mysql.cnf
+   SH
    ```
    Allow `Bash(ssh ndev devctl sql)` in scpbackend's `.claude/settings.local.json`.
 4. Bitbucket token with `read:pullrequest:bitbucket` and `read:repository:bitbucket`: `security add-generic-password -s bbpr -a <atlassian email> -w`.
