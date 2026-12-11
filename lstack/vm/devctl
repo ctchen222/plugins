@@ -8,6 +8,14 @@
 #   devctl restart npm                 restart `npm run start`
 #   devctl logs server|npm [lines]     last lines of that pane
 #   devctl test [tw|sea] <label>       manage.py test with the TW or SEA venv (default tw)
+#   devctl sql < query.sql             one read-only query against Leo's dev DB, query on stdin
+#
+# sql reads the connection from ~/.config/devctl/mysql.cnf (a [client] section with
+# user, password, database; chmod 600), so the password never reaches the agent.
+# Read-only is enforced three ways: the statement must start with SELECT, SHOW,
+# DESCRIBE, DESC, EXPLAIN or WITH; one statement only, no INTO OUTFILE/DUMPFILE;
+# and it runs inside a READ ONLY transaction. A MySQL user with only SELECT
+# grants is the real guarantee; use one in mysql.cnf rather than root.
 #
 # Panes live in tmux session 0 and are told apart by working directory:
 # runserver in django/, `npm run start` in django/templates/.
@@ -20,8 +28,10 @@ NPM_DIR=$REPO/django/templates
 DEFAULT_PORT=9183
 VENV_DIR=/home/leo/venvs/scpbackend/bin
 TEST_SETTINGS=scpbackend.settings.test
+MYSQL_CNF=$HOME/.config/devctl/mysql.cnf
+SQL_MAX_ROWS=500
 
-usage() { sed -n '6,10p' "$0" | sed 's/^# //' >&2; exit 2; }
+usage() { sed -n '6,11p' "$0" | sed 's/^# //' >&2; exit 2; }
 
 pane_in() {
   tmux list-panes -t "$SESSION" -F '#{pane_id} #{pane_current_path}' |
@@ -127,10 +137,27 @@ run_test() {
   exec python3 manage.py test "$label" --settings="$TEST_SETTINGS" --keepdb --noinput -v 2
 }
 
+run_sql() {
+  local query upper
+  [[ -r "$MYSQL_CNF" ]] || { echo "devctl sql: missing $MYSQL_CNF" >&2; exit 1; }
+  query=$(cat)
+  query=$(printf '%s' "$query" | sed -e 's/[[:space:]]*$//' -e 's/;$//')
+  [[ -n "$query" ]] || { echo "devctl sql: empty query on stdin" >&2; exit 2; }
+  upper=$(printf '%s' "$query" | tr '[:lower:]' '[:upper:]')
+  [[ "$upper" =~ ^[[:space:]]*(SELECT|SHOW|DESCRIBE|DESC|EXPLAIN|WITH)[[:space:]] ]] || {
+    echo "devctl sql: only SELECT, SHOW, DESCRIBE, EXPLAIN or WITH queries" >&2; exit 2; }
+  [[ "$query" != *";"* ]] || { echo "devctl sql: one statement only, no ';'" >&2; exit 2; }
+  [[ ! "$upper" =~ INTO[[:space:]]+(OUTFILE|DUMPFILE) ]] || { echo "devctl sql: INTO OUTFILE/DUMPFILE is not allowed" >&2; exit 2; }
+  mysql --defaults-extra-file="$MYSQL_CNF" --table \
+    -e "SET SESSION TRANSACTION READ ONLY; START TRANSACTION READ ONLY; $query; ROLLBACK;" |
+    head -n $((SQL_MAX_ROWS + 4))
+}
+
 case "${1:-}" in
   status) status ;;
   restart) [[ $# -ge 2 ]] || usage; restart "$2" "${3:-}" ;;
   logs) [[ $# -ge 2 ]] || usage; logs "$2" "${3:-100}" ;;
   test) shift; run_test "$@" ;;
+  sql) run_sql ;;
   *) usage ;;
 esac

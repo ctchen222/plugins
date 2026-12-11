@@ -26,6 +26,7 @@ The remaining triggers live only here:
 - Before commit → `/simplify`, then `/pre-push-review`. A `high` finding blocks, because CI rejects on it. Before review → **no-comments**.
 - Verifying on scpbackend → a Playwright spec per `dev-integration-testing` against the site, plus `devctl test <label>`. "Inconclusive" or the wrong site is not a pass.
 - Remote → `ssh ndev devctl <verb>` only. No other ssh, scp, rsync, or DB client. Leo runs migrations.
+- Data → read-only. Leo's dev DB through `devctl sql`, production through the read-only DB page in Chrome (**claude-in-chrome**). Queries are SELECT, SHOW, DESCRIBE, EXPLAIN or WITH, never DML or DDL.
 - A number you measured → **benchmark-checklist**.
 - PR status → the **Babysit** playbook, not Cursor's built-in babysit skill. Landing a green stack → the **Shipping** playbook.
 - Bot review comments → judge each on its merits.
@@ -37,10 +38,11 @@ scpbackend has a team process, `.claude/skills/dev-flow`. Playbooks run its phas
 
 | Thing | Value |
 |---|---|
+| Product lines | TW: `leo`, `master`, `tw`. SEA: `leo_sea`, `master_sea`. Name the task's line before tracing, then read that line's code and team skills, from its worktree or `git show origin/leo:<path>`. The main checkout may be on the other line |
 | Sites | `https://leo.jambolive.tv` → runserver `:9183`. `https://leo2.jambolive.tv` → runserver `:8183` |
 | VM checkout | `/home/leo/projects/scpbackend`, one checkout, the mutagen target. No worktrees on the VM |
 | Sync | One mutagen session, `scpbackend-<slug>` labelled `target=ndev`, is live at a time. See Sync commands below |
-| Server control | Everything that needs `ssh ndev` goes through `ssh ndev devctl`: `status` (tmux panes, runserver port and HTTP code, npm watcher), `restart server [port]`, `restart npm`, `logs server\|npm [n]`, `test [tw\|sea] <label>`. Tests run `manage.py test`, not pytest |
+| Server control | Everything that needs `ssh ndev` goes through `ssh ndev devctl`: `status` (tmux panes, runserver port and HTTP code, npm watcher), `restart server [port]`, `restart npm`, `logs server\|npm [n]`, `test [tw\|sea] <label>`, `sql` (query on stdin: `echo "SELECT ..." \| ssh ndev devctl sql`). Tests run `manage.py test`, not pytest |
 | Branches | `feature/<slug>` worktree from `leo` → merge into `leo`. Cherry-pick the same commits onto `leo_sea`. Never merge into `leo_sea` |
 | PRs | Opened automatically: `leo` → `verified/leo`, `leo_sea` → `verified/leo_sea`. The CI review merges a PR with no confirmed `high` and rejects the rest, with its verdict on a Trello card. False positives go in `.review-ack`. Release merges `verified/*` into master. Never touch master |
 | Commits | None until the feature is implemented and verified, except an Autonomous run's `wip:` checkpoints on `feature/<slug>`, which Feature step 7 rebuilds. ≤1500 lines per commit, ≤3000 cumulative per push. `docs/` and `django/docs/` don't count. Over 3000 → push in batches, the next after the previous PR merges |
@@ -59,6 +61,13 @@ mutagen sync flush scpbackend-<slug>
 ```
 
 The ignore keeps the VM-only migration files from `leo_migrations`. `node_modules`, `.git`, `.vscode` and `__pycache__` are already ignored in `~/.mutagen.yml`.
+
+### Routed team skills
+
+The team's skills in `.claude/skills` keep their text. In a leo-mode run these override it:
+
+- **dev-integration-testing**: its no-ssh and no-DB rule has two exceptions, `ssh ndev devctl <verb>` and `devctl sql`. Anything else remote is still a script Leo runs.
+- **pre-push-review**: the scope is every unpushed commit against `origin/leo` (or `origin/leo_sea`). Do not ask.
 
 ### Docs
 
