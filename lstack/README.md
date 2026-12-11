@@ -10,7 +10,7 @@
 | `skills/leo-mode/scripts/pushcheck` | Mac | CI size limits before a push |
 | `skills/leo-mode/scripts/bbpr` | Mac | Read-only Bitbucket PR status, token from Keychain |
 | `skills/leo-mode/scripts/worktree-audit.sh` | Mac | Used by the Worktree cleanup playbook |
-| `skills/show-me-your-work/`, `figure-it-out/`, `no-comments/`, `interrogate/` | | Copies of the shared skills with scpbackend overrides: trail outside the repo and never committed, base branch `origin/leo`. They replace the shared versions under the same names |
+| `skills/show-me-your-work/`, `figure-it-out/`, `no-comments/`, `interrogate/`, `swarm/`, `arena/`, `why/`, `benchmark-checklist/`, `technical-writing/` | | Copies of the shared skills with scpbackend overrides: trail outside the repo and never committed, base branch `origin/leo`. They replace the shared versions under the same names |
 | `agents/leo-agent.md` | | The delegate subagent |
 | `docs/harness/claude-code.md` | | Maps the Cursor names in the playbooks to Claude Code |
 | `vm/devctl` | VM | Everything that needs `ssh ndev`: tmux, server and npm status, restarts, logs, tests, read-only dev DB queries. The one remote command agents may run |
@@ -20,12 +20,12 @@
 ```bash
 ln -s "$PWD/lstack/skills/leo-mode" ~/.claude/skills/leo-mode
 ln -s "$PWD/lstack/agents/leo-agent.md" ~/.claude/agents/leo-agent.md
-for s in show-me-your-work figure-it-out no-comments interrogate; do ln -sfn "$PWD/lstack/skills/$s" ~/.claude/skills/$s; done
+for s in show-me-your-work figure-it-out no-comments interrogate swarm arena why benchmark-checklist technical-writing; do ln -sfn "$PWD/lstack/skills/$s" ~/.claude/skills/$s; done
 # shared skills link the adapter as ../../docs/harness/claude-code.md, which resolves under ~/.claude
 mkdir -p ~/.claude/docs/harness && ln -sfn "$PWD/lstack/docs/harness/claude-code.md" ~/.claude/docs/harness/claude-code.md
 ```
 
-leo-mode also uses the `principle-*`, `architect`, `arena`, `swarm`, `unslop`, `technical-writing`, `why`, `tdd`, and `benchmark-checklist` skills from `~/.claude/skills/`.
+leo-mode also uses the `principle-*`, `architect`, `unslop`, `tdd`, and `ketchup` skills from `~/.claude/skills/`.
 
 By hand, once:
 

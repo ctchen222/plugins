@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Technical writing
 
-In Claude Code, read [the Claude Code adapter](../../docs/harness/claude-code.md) once per session before you follow this skill. It maps the Cursor names in pstack skills to Claude Code.
+In Claude Code, read [the Claude Code adapter](/Users/leochen/project/ctchen222-plugins/lstack/docs/harness/claude-code.md) once per session before you follow this skill. It maps the Cursor names in these skills to Claude Code.
 
 Write so a tired engineer understands on the first read.
 
@@ -69,4 +69,5 @@ One document, one mode. Don't mix modes. Split and link instead.
 - Apply the **unslop** skill to every doc this skill touches. That skill owns the slop-pattern catalog: AI vocabulary, filler, hedging, formatting tells.
 - PR descriptions and commit messages are writing too. Every layer except Diátaxis applies to them. A PR body is a briefing that a reviewer can read in under a minute. Do not paste swarm logs, SHA lists, or metric tables. Link them.
 - Product UI strings are not documentation. Use your product's copy guidelines for those.
+- On scpbackend, design.md, plan.md and team KB entries are in 繁體中文 with technical terms in English, so the Global English rules apply to commit messages and English docs only. Code snippets keep their language's indentation, four spaces for Python.
 - Indent code snippets with tabs. Write real paths. Make every count or tree claim true at the commit that lands it, and include the command that regenerates it.

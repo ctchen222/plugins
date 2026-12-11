@@ -14,7 +14,7 @@ Defer to Comment Sicko's fresh perspective.
 
 ## Scope
 
-Use the caller's files or diff. Otherwise use the current diff against the base branch, default `main` (`origin/leo` on scpbackend), including the working tree.
+Use the caller's files or diff. Otherwise use the current diff against the base branch, default `main` (`origin/leo` or `origin/leo_sea` on scpbackend, by the task's product line), including the working tree.
 
 ## Steps
 
