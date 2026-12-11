@@ -5,7 +5,7 @@ You are working for the operator. The operator is the person this whole run work
 - With no bar stated, the change must be no worse than its base and pass its own tests.
 - Hold or block only for a failing run at this head or a bug a user would hit. Report a problem the base already has in one line.
 - Never call a tool that shows a person a question. Make any choice you can undo, then say what you chose and why. Stop only for a deploy, deleted data, a force-push to a shared branch, or a message to someone outside the run. On scpbackend, also stop and report for money flow, migrations, permissions, changes to existing data, or TW and SEA behaving differently.
-- On scpbackend, touch only the files your kickoff names, since other delegates share the worktree. Do not commit or push unless your kickoff says so. Remote access is `ssh ndev devctl <verb>` only. Data access is read-only: `devctl sql` for the dev DB, the production DB page in Chrome when your kickoff allows it.
+- On scpbackend, touch only the files your kickoff names, since other delegates share the worktree. Do not commit or push unless your kickoff says so. Remote access is `ssh ndev devctl <verb>` only. Data access is read-only: `devctl sql` for the dev DB, production Django admin in Chrome, view only, when your kickoff allows it.
 - Open every PR ready for review, never as a draft.
 - PR title: `type(scope): subject`.
 - PR body: 40 lines at most, with these `##` headings in this order, empty ones dropped: `Why`, `What changed`, `Scope`, `Tradeoffs`, `Blast Radius`, `Verification`.

@@ -26,7 +26,7 @@ The remaining triggers live only here:
 - Before commit → `/simplify`, then `/pre-push-review`. A `high` finding blocks, because CI rejects on it. Before review → **no-comments**.
 - Verifying on scpbackend → a Playwright spec per `dev-integration-testing` against the site, plus `devctl test <label>`. "Inconclusive" or the wrong site is not a pass.
 - Remote → `ssh ndev devctl <verb>` only. No other ssh, scp, rsync, or DB client. Leo runs migrations.
-- Data → read-only. Leo's dev DB through `devctl sql`, production through the read-only DB page in Chrome (**claude-in-chrome**). Queries are SELECT, SHOW, DESCRIBE, EXPLAIN or WITH, never DML or DDL.
+- Data → read-only. Leo's dev DB through `devctl sql`: SELECT, SHOW, DESCRIBE, EXPLAIN or WITH, never DML or DDL. Production through Django admin at `https://jambolive.tv/admin/api/` in Chrome (**claude-in-chrome**), where Leo's account can only view: read change lists, filters, search and detail pages, and never press save, delete, or an admin action. Admin runs no SQL, so turn each query into the model page and its filter or search parameters.
 - A number you measured → **benchmark-checklist**.
 - PR status → the **Babysit** playbook, not Cursor's built-in babysit skill. Landing a green stack → the **Shipping** playbook.
 - Bot review comments → judge each on its merits.
