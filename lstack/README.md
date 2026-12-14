@@ -29,24 +29,10 @@ leo-mode also uses the `principle-*`, `architect`, `unslop`, `tdd`, and `ketchup
 
 By hand, once:
 
-1. devctl on the VM, outside the synced checkout so agents cannot change it:
+1. devctl on the VM, outside the synced checkouts so agents cannot change it, then the one-time setup for two lines (SEA checkout at `~/projects/scpbackend_sea` on `leo_sea`, its `node_modules`, a read-only DB user for each line's DB in `~/.config/devctl/mysql.cnf` and `mysql_sea.cnf`, and the old tmux session `0` stopped). Rerunning is safe:
    ```bash
-   ssh ndev 'mkdir -p ~/bin' && scp lstack/vm/devctl ndev:bin/devctl && ssh ndev 'chmod +x ~/bin/devctl && devctl status'
+   ssh ndev 'mkdir -p ~/bin' && scp lstack/vm/devctl ndev:bin/devctl && ssh ndev 'chmod +x ~/bin/devctl' && ssh ndev 'bash -s' < lstack/vm/setup-lines.sh
    ```
-   If ssh cannot find `devctl`, put `export PATH="$HOME/bin:$PATH"` at the top of the VM's `~/.bashrc`, above the non-interactive guard.
-2. In scpbackend, add `"devctl"` to `REMOTE_ALLOWED_HEADS` in `.claude/hooks/pretooluse-guards.py`, and allow `Bash(ssh ndev devctl status)`, `Bash(ssh ndev devctl restart *)`, `Bash(ssh ndev devctl logs *)`, `Bash(ssh ndev devctl test *)` in `.claude/settings.local.json`.
-3. Read-only dev DB for `devctl sql`. The root credentials are already in the VM's `~/venvs/scpbackend/bin/postactivate_leo`, so one remote script creates a SELECT-only user with a random password and writes `~/.config/devctl/mysql.cnf` (`chmod 600`). Neither password is printed:
-   ```bash
-   ssh ndev 'bash -s' <<'SH'
-   set -euo pipefail
-   set -a; . ~/venvs/scpbackend/bin/postactivate_leo >/dev/null 2>&1; set +a
-   umask 077; rootcnf=$(mktemp); trap 'rm -f "$rootcnf"' EXIT
-   printf '[client]\nhost=%s\nuser=%s\npassword=%s\n' "$DATABASE_HOST" "$DATABASE_USER" "$DATABASE_PASSWORD" > "$rootcnf"
-   pw=$(openssl rand -hex 16)
-   mysql --defaults-extra-file="$rootcnf" -e "CREATE USER IF NOT EXISTS 'claude_ro'@'localhost' IDENTIFIED BY '$pw'; ALTER USER 'claude_ro'@'localhost' IDENTIFIED BY '$pw'; GRANT SELECT, SHOW VIEW ON \`$DATABASE_NAME\`.* TO 'claude_ro'@'localhost';"
-   mkdir -p ~/.config/devctl
-   printf '[client]\nhost=%s\nuser=claude_ro\npassword=%s\ndatabase=%s\n' "$DATABASE_HOST" "$pw" "$DATABASE_NAME" > ~/.config/devctl/mysql.cnf
-   SH
-   ```
-   Allow `Bash(ssh ndev devctl sql)` in scpbackend's `.claude/settings.local.json`.
-4. Bitbucket token with `read:pullrequest:bitbucket` and `read:repository:bitbucket`: `security add-generic-password -s bbpr -a <atlassian email> -w`.
+   If ssh cannot find `devctl`, put `export PATH="$HOME/bin:$PATH"` at the top of the VM's `~/.bashrc`, above the non-interactive guard. Then `devctl start tw` and `devctl start sea`.
+2. The ndev guard, in `~/.claude/settings.json` so it also covers sessions in worktrees: a `PreToolUse` hook on `Bash` running `python3 <plugins>/lstack/hooks/ndev-guard.py`. It blocks every ssh, scp, sftp, rsync or sshfs to ndev except `ssh ndev devctl <verb>`, `ssh -O check|exit ndev` and `ssh ndev true`. In scpbackend's `.claude/settings.local.json`, allow the devctl verbs you want without a prompt, such as `Bash(ssh ndev devctl status *)`, `Bash(ssh ndev devctl logs *)`, `Bash(ssh ndev devctl test *)`, `Bash(ssh ndev devctl sql *)`.
+3. Bitbucket token with `read:pullrequest:bitbucket` and `read:repository:bitbucket`: `security add-generic-password -s bbpr -a <atlassian email> -w`.

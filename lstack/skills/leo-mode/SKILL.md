@@ -24,9 +24,9 @@ The remaining triggers live only here:
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**.
 - Prose, your reply included → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**. Docs go only where Team flow § Docs says, and keep only what changes a decision.
 - Before commit → `/simplify`, then `/pre-push-review`. A `high` finding blocks, because CI rejects on it. Before review → **no-comments**.
-- Verifying on scpbackend → a Playwright spec per `dev-integration-testing` against the site, plus `devctl test <label>`. "Inconclusive" or the wrong site is not a pass.
-- Remote → `ssh ndev devctl <verb>` only. No other ssh, scp, rsync, or DB client. Leo runs migrations. A one-off permission from Leo covers only the command he named. Checking a VM setting is `devctl env <KEY>`, never a reason to ssh.
-- A 4xx or 5xx on the site → `devctl logs server` first, before calling anything broken, routing around it, or asking Leo.
+- Verifying on scpbackend → a Playwright spec per `dev-integration-testing` against the site, plus `devctl test <line> <label>`. "Inconclusive" or the wrong site is not a pass.
+- Remote → `ssh ndev devctl <verb>` only. No other ssh, scp, rsync, or DB client. Leo runs migrations. A one-off permission from Leo covers only the command he named. Checking a VM setting is `devctl env <line> <KEY>`, never a reason to ssh. A hook blocks every other remote command to ndev. A blocked command is one Leo runs himself, never one to rephrase.
+- A 4xx or 5xx on the site → `devctl logs <line> server` first, before calling anything broken, routing around it, or asking Leo.
 - Dev data → reads through `devctl sql` (SELECT, SHOW, DESCRIBE, EXPLAIN or WITH). Writes only as seeds. A seed only creates new rows, each marked `seed:<name>` in a text field, and its revert deletes only rows with that mark. Changing an existing row is a change to existing data: ask Leo first, listing each as `table.id: field old → new`. Store the revert with `devctl seed-revert <name>`, then `devctl seed <name>`, and record both in `~/.claude/leo-runs/<slug>/`. Run `devctl unseed` for each before the final reply unless Leo says keep, and list what remains. Config on the dev admin goes through the **Dev config** playbook.
 - Production data → read-only, through Django admin at `https://jambolive.tv/admin/` in Chrome (**claude-in-chrome**). Leo's account sees only `api` PersonalConfig, LogisticAccount and Faqs, and `pay` PrescoOverdueDelivery. Faqs is editable, so never add or change one, and never press save, delete, or an admin action anywhere. Admin runs no SQL: turn a query into a model page with filters, and for any other model write the SELECT for Leo.
 - A login redirect (`/console/staff/login/` in production, `/admin/login/` on a dev site) → ask Leo to sign in in that tab. Never sign in yourself.
@@ -42,28 +42,31 @@ scpbackend has a team process, `.claude/skills/dev-flow`. Playbooks run its phas
 
 | Thing | Value |
 |---|---|
-| Product lines | TW: `leo`, `master`, `tw`. SEA: `leo_sea`, `master_sea`. Name the task's line before tracing, then read that line's code and team skills, from its worktree or `git show origin/leo:<path>`. The main checkout may be on the other line. The site serves the live mutagen session's worktree, so `mutagen sync list` and that worktree's branch say which line it runs |
-| Sites | `https://leo.jambolive.tv` → runserver `:9183`. `https://leo2.jambolive.tv` → runserver `:8183` |
-| VM checkout | `/home/leo/projects/scpbackend`, one checkout, the mutagen target. No worktrees on the VM |
-| Sync | One mutagen session, `scpbackend-<slug>` labelled `target=ndev`, is live at a time. See Sync commands below |
-| Server control | Everything that needs `ssh ndev` goes through `ssh ndev devctl`: `status` (tmux panes, runserver port and HTTP code, npm watcher), `restart server [port]`, `restart npm`, `logs server\|npm [n]`, `test [tw\|sea] <label>`, `sql` (query on stdin: `echo "SELECT ..." \| ssh ndev devctl sql`), `seed-revert <name>`, `seed [tw\|sea] <name>`, `unseed <name>`, `seeds` (scripts on stdin, run in `manage.py shell` with the right venv), `env [tw\|sea] <KEY>` (set or unset, never the value). Tests run `manage.py test`, not pytest |
-| Translations | When a `django/locale/*/django.po` changes, compile it with `msgfmt -o django.mo django.po` on the Mac and commit both files. Then `devctl restart server`, since the server caches translations, and run `devctl test sea` as well as `tw` |
-| Branches | `feature/<slug>` worktree from `leo` → merge into `leo`. Cherry-pick the same commits onto `leo_sea`. Never merge into `leo_sea` |
+| Product lines | Two lines, each fixed end to end (Lines row). Name the task's line or lines in design.md before tracing, then read that line's code and team skills, from its worktree or `git show origin/<branch>:<path>`. The main checkout may be on either line |
+| Lines | `tw`: branch `leo`, VM `/home/leo/projects/scpbackend`, venv `activate_leo`, tmux session `9183`, `https://leo.jambolive.tv`, mutagen label `target=ndev-tw`. `sea`: branch `leo_sea`, VM `/home/leo/projects/scpbackend_sea`, venv `activate_leo_sea`, tmux session `8183`, `https://leo2.jambolive.tv`, label `target=ndev-sea`. Each line has its own DB. Both run at once |
+| Sync | At most one mutagen session per line is live. A worktree syncs only to its own line's VM checkout. See Sync commands below |
+| Server control | Everything that needs `ssh ndev` goes through `ssh ndev devctl`, line first: `status [line]`, `start <line>`, `restart <line> server\|npm`, `logs <line> server\|npm [n]`, `test <line> <label>`, `sql <line>` (query on stdin: `echo "SELECT ..." \| ssh ndev devctl sql tw`), `seed-revert <name>`, `seed <line> <name>`, `unseed <name>`, `seeds` (scripts on stdin, run in `manage.py shell` with the line's venv), `env <line> <KEY>` (set or unset, never the value). Tests run `manage.py test`, not pytest |
+| Translations | A feature commit changes only the 7 `django/locale/*/django.po`, never `django.mo`. TW shows the 繁中 msgid. The weekly i18n sync on `leo_sea` rebuilds SEA's `.mo` |
+| Branches | TW and SEA: `feature/<slug>` from `leo` → merge into `leo` → merge `leo` into `leo_sea`. TW only: from `leo` → merge into `leo`. SEA only: `feature/<slug>` from `leo_sea` → merge into `leo_sea`. Never cherry-pick between lines: it changes the sha, and the git note stays behind |
 | PRs | Opened automatically: `leo` → `verified/leo`, `leo_sea` → `verified/leo_sea`. The CI review merges a PR with no confirmed `high` and rejects the rest, with its verdict on a Trello card. False positives go in `.review-ack`. Release merges `verified/*` into master. Never touch master |
-| Commits | None until the feature is implemented and verified, except an Autonomous run's `wip:` checkpoints on `feature/<slug>`, which Feature step 7 rebuilds. ≤1500 lines per commit, ≤3000 cumulative per push. `docs/` and `django/docs/` don't count. Over 3000 → push in batches, the next after the previous PR merges |
+| Commits | None until the feature is implemented and verified, except an Autonomous run's `wip:` checkpoints on `feature/<slug>`, which Feature step 7 rebuilds. One commit per feature, docs included. Split only to stay within ≤1500 lines per commit, ≤3000 cumulative per push. `docs/` and `django/docs/` don't count. Over 3000 → push in batches, the next after the previous PR merges |
 
 ### Sync commands
 
-Make `.claude/worktrees/<slug>` the live session. Create it the first time, resume it after that.
+Make a worktree the live session of its line. `<line>` is `tw` or `sea`, `<vm-dir>` is `scpbackend` or `scpbackend_sea`. Create it the first time, resume it after that.
 
 ```bash
-mutagen sync pause --label-selector target=ndev
+mutagen sync pause --label-selector target=ndev-<line>
 mutagen sync resume scpbackend-<slug> || mutagen sync create \
-  --name=scpbackend-<slug> --label=target=ndev --mode=one-way-safe \
+  --name=scpbackend-<slug> --label=target=ndev-<line> --mode=one-way-safe \
   --ignore='**/migrations/[0-9]*.py' --ignore=tests/config/test-config.json \
-  <scpbackend>/.claude/worktrees/<slug> ndev:/home/leo/projects/scpbackend
+  <scpbackend>/.claude/worktrees/<slug> ndev:/home/leo/projects/<vm-dir>
 mutagen sync flush scpbackend-<slug>
 ```
+
+Before any `devctl test` or check on the site, `mutagen sync list scpbackend-<slug>` must show it watching with no conflicts. Otherwise the VM runs other code and the result does not count.
+
+One-way-safe never deletes on the VM, so switching features within a line leaves the previous feature's added files there. After a switch, list them for Leo: files the previous worktree added against its base (`git diff --name-only --diff-filter=A origin/leo...`) that the new worktree lacks.
 
 The ignores keep the VM-only migration files from `leo_migrations` and the per-machine test config. `node_modules`, `.git`, `.vscode` and `__pycache__` are already ignored in `~/.mutagen.yml`.
 
@@ -74,7 +77,7 @@ To show the original code on the site, stay in the feature's session: `git stash
 The team's skills in `.claude/skills` keep their text. In a leo-mode run these override it:
 
 - **dev-integration-testing**: its no-ssh and no-DB rule gives way to `ssh ndev devctl <verb>`, including `devctl sql` for reads and `devctl seed` for test data with a stored revert. A spec whose data is missing fails, it does not skip. Anything else remote is still a script Leo runs.
-- **pre-push-review**: the scope is every unpushed commit against `origin/leo` (or `origin/leo_sea`). Do not ask.
+- **pre-push-review**: the scope is every unpushed commit against `origin/leo`, and for the merge into `leo_sea`, against `origin/leo_sea`. Do not ask.
 - **dev-flow**: where phases 2 and 3 say the user runs tests and Claude never touches the dev server, `devctl test` and `devctl sql` run them. Migrations stay Leo's. Its single end-of-plan commit becomes Feature step 7's size-limited commits.
 
 ### Docs

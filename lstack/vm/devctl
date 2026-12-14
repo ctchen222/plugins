@@ -1,61 +1,69 @@
 #!/usr/bin/env bash
 # devctl: the only remote command a leo-mode agent may run on ndev.
-# Install at ~/bin/devctl on the VM, outside the mutagen-synced checkout,
+# Install at ~/bin/devctl on the VM, outside the mutagen-synced checkouts,
 # so an agent cannot change what it is allowed to run.
 #
-#   devctl status                      tmux panes, runserver port and HTTP code, npm watcher
-#   devctl restart server [port]       restart runserver (default: the port it ran on, else 9183)
-#   devctl restart npm                 restart `npm run start`
-#   devctl logs server|npm [lines]     last lines of that pane
-#   devctl test [tw|sea] <label>       manage.py test with the TW or SEA venv (default tw)
-#   devctl sql < query.sql             one read-only query against Leo's dev DB, query on stdin
-#   devctl seed-revert <name> < x.py   store the revert script for a seed (must come first)
-#   devctl seed [tw|sea] <name> < x.py run a dev-data seed in manage.py shell; needs its revert
-#   devctl unseed <name>               run the stored revert of an applied seed
-#   devctl seeds                       seeds applied and not yet reverted
-#   devctl env [tw|sea] <KEY>          whether the venv sets KEY (never prints the value)
+#   devctl status [tw|sea]                 tmux panes, runserver HTTP code, npm watcher (default both)
+#   devctl start tw|sea                    start runserver and `npm run start` in that line's session
+#   devctl restart tw|sea server|npm       restart one of them
+#   devctl logs tw|sea server|npm [lines]  last lines of that pane
+#   devctl test [tw|sea] <label>           manage.py test in that line's checkout and venv
+#   devctl sql [tw|sea] < query.sql        one read-only query against that line's dev DB
+#   devctl seed-revert <name> < x.py       store the revert script for a seed (must come first)
+#   devctl seed [tw|sea] <name> < x.py     run a dev-data seed in manage.py shell; needs its revert
+#   devctl unseed <name>                   run the stored revert of an applied seed
+#   devctl seeds                           seeds applied and not yet reverted
+#   devctl env [tw|sea] <KEY>              whether the venv sets KEY (never prints the value)
 #
-# sql reads the connection from ~/.config/devctl/mysql.cnf (a [client] section with
-# user, password, database; chmod 600), so the password never reaches the agent.
-# Read-only is enforced three ways: the statement must start with SELECT, SHOW,
-# DESCRIBE, DESC, EXPLAIN or WITH; one statement only, no INTO OUTFILE/DUMPFILE;
-# and it runs inside a READ ONLY transaction. A MySQL user with only SELECT
-# grants is the real guarantee; use one in mysql.cnf rather than root.
+# Two product lines, each fixed to its own checkout, venv, tmux session, port and site:
+#   tw   ~/projects/scpbackend      activate_leo      session 9183  leo.jambolive.tv
+#   sea  ~/projects/scpbackend_sea  activate_leo_sea  session 8183  leo2.jambolive.tv
+# Where [tw|sea] is optional it defaults to tw.
 #
-# Panes live in tmux session 0 and are told apart by working directory:
-# runserver in django/, `npm run start` in django/templates/.
+# sql reads the connection from ~/.config/devctl/mysql.cnf (tw) or mysql_sea.cnf (sea),
+# a [client] section with user, password, database (chmod 600), so the password never
+# reaches the agent. Read-only is enforced three ways: the statement must start with
+# SELECT, SHOW, DESCRIBE, DESC, EXPLAIN or WITH; one statement only, no INTO
+# OUTFILE/DUMPFILE; and it runs inside a READ ONLY transaction. The MySQL user has
+# only SELECT and SHOW VIEW grants, which is the real guarantee.
 set -euo pipefail
 
-REPO=/home/leo/projects/scpbackend
-SESSION=0
-SERVER_DIR=$REPO/django
-NPM_DIR=$REPO/django/templates
-DEFAULT_PORT=9183
 VENV_DIR=/home/leo/venvs/scpbackend/bin
 TEST_SETTINGS=scpbackend.settings.test
-MYSQL_CNF=$HOME/.config/devctl/mysql.cnf
 SEED_DIR=$HOME/.local/share/devctl/seeds
 SQL_MAX_ROWS=500
 
-usage() { sed -n '6,16p' "$0" | sed 's/^# //' >&2; exit 2; }
+usage() { sed -n '6,21p' "$0" | sed 's/^# //' >&2; exit 2; }
+
+LINE=tw
+take_line() { if [[ "${1:-}" == tw || "${1:-}" == sea ]]; then LINE=$1; return 0; fi; return 1; }
+
+repo() { if [[ $LINE == tw ]]; then echo /home/leo/projects/scpbackend; else echo /home/leo/projects/scpbackend_sea; fi; }
+port() { if [[ $LINE == tw ]]; then echo 9183; else echo 8183; fi; }
+site() { if [[ $LINE == tw ]]; then echo leo.jambolive.tv; else echo leo2.jambolive.tv; fi; }
+activate() { if [[ $LINE == tw ]]; then echo "$VENV_DIR/activate_leo"; else echo "$VENV_DIR/activate_leo_sea"; fi; }
+mysql_cnf() { if [[ $LINE == tw ]]; then echo "$HOME/.config/devctl/mysql.cnf"; else echo "$HOME/.config/devctl/mysql_sea.cnf"; fi; }
+session() { port; }
+dir_of() { case "$1" in server) echo "$(repo)/django" ;; npm) echo "$(repo)/django/templates" ;; *) usage ;; esac; }
+cmd_of() {
+  case "$1" in
+    server) echo "source $(activate) && python3 manage.py runserver $(port)" ;;
+    npm) echo "npm run start" ;;
+  esac
+}
 
 pane_in() {
-  tmux list-panes -t "$SESSION" -F '#{pane_id} #{pane_current_path}' |
+  tmux list-panes -t "=$(session)" -F '#{pane_id} #{pane_current_path}' 2>/dev/null |
     awk -v d="$1" '$2 == d { print $1; exit }'
 }
 
 pane_of() {
   local pane
-  case "$1" in
-    server) pane=$(pane_in "$SERVER_DIR") ;;
-    npm) pane=$(pane_in "$NPM_DIR") ;;
-    *) usage ;;
-  esac
-  [[ -n "$pane" ]] || { echo "devctl: no pane of session $SESSION is in the $1 directory" >&2; exit 1; }
+  pane=$(pane_in "$(dir_of "$1")")
+  [[ -n "$pane" ]] || { echo "devctl: no $1 pane in tmux session $(session); run devctl start $LINE" >&2; exit 1; }
   echo "$pane"
 }
 
-# The VM is shared, so only look at processes started from our own panes.
 pane_children() {
   local pane pid
   pane=$(pane_in "$1")
@@ -64,88 +72,86 @@ pane_children() {
   ps -o args= --ppid "$pid" || true
 }
 
-runserver_port() {
-  pane_children "$SERVER_DIR" | grep -oE 'runserver ([0-9.]+:)?[0-9]+' | awk -F'[ :]' '{ print $NF; exit }'
-}
-
-site_of() {
-  case "$1" in
-    9183) echo leo.jambolive.tv ;;
-    8183) echo leo2.jambolive.tv ;;
-    *) echo "unknown site" ;;
-  esac
-}
-
-status() {
-  local ok=0 port code
-  tmux list-panes -t "$SESSION" -F 'pane #{pane_index}: #{pane_current_command} in #{pane_current_path}'
-
-  port=$(runserver_port || true)
-  if [[ -z "$port" ]]; then
-    echo "server: DOWN (no runserver process)"; ok=1
-  else
-    code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "http://127.0.0.1:$port/" || true)
-    if [[ "$code" =~ ^[1-4][0-9][0-9]$ ]]; then
-      echo "server: up on :$port ($(site_of "$port")), HTTP $code"
-    else
-      echo "server: DOWN on :$port ($(site_of "$port")), HTTP ${code:-no response}"; ok=1
-    fi
+status_line() {
+  local ok=0 code
+  echo "== $LINE: session $(session), $(repo), $(site)"
+  if ! tmux has-session -t "=$(session)" 2>/dev/null; then
+    echo "tmux session $(session): missing (devctl start $LINE)"; return 1
   fi
-
-  if pgrep -u "$(id -u)" -f "webpack.*--watch" >/dev/null && [[ -n "$(pane_children "$NPM_DIR")" ]]; then
-    echo "npm: up (webpack --watch)"
+  tmux list-panes -t "=$(session)" -F 'pane #{pane_index}: #{pane_current_command} in #{pane_current_path}'
+  if pane_children "$(dir_of server)" | grep -q runserver; then
+    code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "http://127.0.0.1:$(port)/" || true)
+    if [[ "$code" =~ ^[1-4][0-9][0-9]$ ]]; then echo "server: up on :$(port), HTTP $code"
+    else echo "server: DOWN on :$(port), HTTP ${code:-no response}"; ok=1; fi
   else
-    echo "npm: DOWN (no webpack --watch from the npm pane)"; ok=1
+    echo "server: DOWN (no runserver in the server pane)"; ok=1
   fi
+  if [[ -n "$(pane_children "$(dir_of npm)")" ]]; then echo "npm: up"
+  else echo "npm: DOWN (nothing running in the npm pane)"; ok=1; fi
   return $ok
 }
 
+status() {
+  local ok=0
+  if take_line "${1:-}"; then status_line || ok=1; return $ok; fi
+  LINE=tw; status_line || ok=1
+  LINE=sea; status_line || ok=1
+  return $ok
+}
+
+start() {
+  take_line "${1:-}" || usage
+  local s which
+  s=$(session)
+  [[ -d "$(repo)" ]] || { echo "devctl: $(repo) is missing" >&2; exit 1; }
+  if ! tmux has-session -t "=$s" 2>/dev/null; then
+    tmux new-session -d -s "$s" -c "$(dir_of server)"
+    tmux split-window -t "=$s" -c "$(dir_of npm)"
+  fi
+  for which in server npm; do
+    if [[ -z "$(pane_children "$(dir_of "$which")")" ]]; then
+      tmux send-keys -t "$(pane_of "$which")" "$(cmd_of "$which")" Enter
+      echo "started $which in session $s: $(cmd_of "$which")"
+    else
+      echo "$which already running in session $s"
+    fi
+  done
+}
+
 restart() {
-  local which=$1 pane cmd port
+  take_line "${1:-}" || usage
+  local which=${2:-} pane
   pane=$(pane_of "$which")
-  case "$which" in
-    server)
-      port=${2:-$(runserver_port || true)}
-      port=${port:-$DEFAULT_PORT}
-      [[ "$port" =~ ^(9183|8183)$ ]] || { echo "devctl: port must be 9183 or 8183" >&2; exit 2; }
-      cmd="python3 manage.py runserver $port"
-      ;;
-    npm) cmd="npm run start" ;;
-  esac
   tmux send-keys -t "$pane" C-c
   sleep 1
-  tmux send-keys -t "$pane" "$cmd" Enter
-  echo "restarted $which: $cmd"
+  tmux send-keys -t "$pane" "$(cmd_of "$which")" Enter
+  echo "restarted $LINE $which: $(cmd_of "$which")"
 }
 
 logs() {
-  local pane lines=${2:-100}
-  pane=$(pane_of "$1")
+  take_line "${1:-}" || usage
+  local which=${2:-} lines=${3:-100} pane
   [[ "$lines" =~ ^[0-9]{1,4}$ ]] || usage
+  pane=$(pane_of "$which")
   tmux capture-pane -p -t "$pane" -S "-$lines"
 }
 
 run_test() {
-  local line=tw label activate
-  if [[ "${1:-}" == tw || "${1:-}" == sea ]]; then line=$1; shift; fi
-  label=${1:-}
+  if take_line "${1:-}"; then shift; fi
+  local label=${1:-}
   [[ "$label" =~ ^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$ ]] || {
-    echo "devctl test: label must be a dotted test label like tests.test_account_role" >&2
-    exit 2
-  }
-  case "$line" in
-    tw) activate=$VENV_DIR/activate_leo ;;
-    sea) activate=$VENV_DIR/activate_leo_sea ;;
-  esac
+    echo "devctl test: label must be a dotted test label like tests.test_account_role" >&2; exit 2; }
   # shellcheck disable=SC1090
-  source "$activate"
-  cd "$SERVER_DIR"
+  source "$(activate)"
+  cd "$(repo)/django"
   exec python3 manage.py test "$label" --settings="$TEST_SETTINGS" --keepdb --noinput -v 2
 }
 
 run_sql() {
-  local query upper
-  [[ -r "$MYSQL_CNF" ]] || { echo "devctl sql: missing $MYSQL_CNF" >&2; exit 1; }
+  take_line "${1:-}" || true
+  local query upper cnf
+  cnf=$(mysql_cnf)
+  [[ -r "$cnf" ]] || { echo "devctl sql: missing $cnf" >&2; exit 1; }
   query=$(cat)
   query=$(printf '%s' "$query" | sed -e 's/[[:space:]]*$//' -e 's/;$//')
   [[ -n "$query" ]] || { echo "devctl sql: empty query on stdin" >&2; exit 2; }
@@ -154,27 +160,19 @@ run_sql() {
     echo "devctl sql: only SELECT, SHOW, DESCRIBE, EXPLAIN or WITH queries" >&2; exit 2; }
   [[ "$query" != *";"* ]] || { echo "devctl sql: one statement only, no ';'" >&2; exit 2; }
   [[ ! "$upper" =~ INTO[[:space:]]+(OUTFILE|DUMPFILE) ]] || { echo "devctl sql: INTO OUTFILE/DUMPFILE is not allowed" >&2; exit 2; }
-  mysql --defaults-extra-file="$MYSQL_CNF" --table \
+  mysql --defaults-extra-file="$cnf" --table \
     -e "SET SESSION TRANSACTION READ ONLY; START TRANSACTION READ ONLY; $query; ROLLBACK;" |
     head -n $((SQL_MAX_ROWS + 4))
-}
-
-activate_for() {
-  case "$1" in
-    tw) echo "$VENV_DIR/activate_leo" ;;
-    sea) echo "$VENV_DIR/activate_leo_sea" ;;
-    *) usage ;;
-  esac
 }
 
 check_name() { [[ "${1:-}" =~ ^[a-z0-9][a-z0-9_-]{0,60}$ ]] || { echo "devctl: name must be lowercase letters, digits, - or _" >&2; exit 2; }; }
 
 run_shell() {
-  local line=$1 file=$2
+  local file=$1
   (
     # shellcheck disable=SC1090
-    source "$(activate_for "$line")"
-    cd "$SERVER_DIR"
+    source "$(activate)"
+    cd "$(repo)/django"
     python3 manage.py shell < "$file"
   )
 }
@@ -192,28 +190,27 @@ seed_revert() {
 }
 
 seed() {
-  local line=tw name
-  if [[ "${1:-}" == tw || "${1:-}" == sea ]]; then line=$1; shift; fi
-  name=${1:-}
+  if take_line "${1:-}"; then shift; fi
+  local name=${1:-}
   check_name "$name"
   [[ -s "$SEED_DIR/$name.revert.py" ]] || { echo "devctl: store the revert first: devctl seed-revert $name < revert.py" >&2; exit 1; }
   [[ "$(seed_state "$name" | cut -f1)" != applied ]] || { echo "devctl: seed $name is already applied" >&2; exit 1; }
   cat > "$SEED_DIR/$name.py"
   [[ -s "$SEED_DIR/$name.py" ]] || { echo "devctl: empty seed script" >&2; exit 2; }
-  run_shell "$line" "$SEED_DIR/$name.py"
-  printf '%s\tapplied\t%s\t%s\n' "$name" "$line" "$(date +%Y-%m-%dT%H:%M:%S%z)" >> "$SEED_DIR/state.tsv"
-  echo "applied seed $name ($line)"
+  run_shell "$SEED_DIR/$name.py"
+  printf '%s\tapplied\t%s\t%s\n' "$name" "$LINE" "$(date +%Y-%m-%dT%H:%M:%S%z)" >> "$SEED_DIR/state.tsv"
+  echo "applied seed $name ($LINE)"
 }
 
 unseed() {
-  local name=$1 state line
+  local name=$1 state
   check_name "$name"
   state=$(seed_state "$name")
   [[ "$(cut -f1 <<<"$state")" == applied ]] || { echo "devctl: seed $name is not applied" >&2; exit 1; }
-  line=$(cut -f2 <<<"$state")
-  run_shell "$line" "$SEED_DIR/$name.revert.py"
-  printf '%s\treverted\t%s\t%s\n' "$name" "$line" "$(date +%Y-%m-%dT%H:%M:%S%z)" >> "$SEED_DIR/state.tsv"
-  echo "reverted seed $name ($line)"
+  LINE=$(cut -f2 <<<"$state")
+  run_shell "$SEED_DIR/$name.revert.py"
+  printf '%s\treverted\t%s\t%s\n' "$name" "$LINE" "$(date +%Y-%m-%dT%H:%M:%S%z)" >> "$SEED_DIR/state.tsv"
+  echo "reverted seed $name ($LINE)"
 }
 
 seeds() {
@@ -222,23 +219,23 @@ seeds() {
 }
 
 env_check() {
-  local line=tw key
-  if [[ "${1:-}" == tw || "${1:-}" == sea ]]; then line=$1; shift; fi
-  key=${1:-}
+  if take_line "${1:-}"; then shift; fi
+  local key=${1:-}
   [[ "$key" =~ ^[A-Z][A-Z0-9_]*$ ]] || { echo "devctl env: KEY must be an uppercase variable name" >&2; exit 2; }
   (
     # shellcheck disable=SC1090
-    source "$(activate_for "$line")" >/dev/null 2>&1
-    if [[ -n "${!key+x}" ]]; then echo "$key: set ($line)"; else echo "$key: unset ($line)"; fi
+    source "$(activate)" >/dev/null 2>&1
+    if [[ -n "${!key+x}" ]]; then echo "$key: set ($LINE)"; else echo "$key: unset ($LINE)"; fi
   )
 }
 
 case "${1:-}" in
-  status) status ;;
-  restart) [[ $# -ge 2 ]] || usage; restart "$2" "${3:-}" ;;
-  logs) [[ $# -ge 2 ]] || usage; logs "$2" "${3:-100}" ;;
+  status) status "${2:-}" ;;
+  start) start "${2:-}" ;;
+  restart) [[ $# -eq 3 ]] || usage; restart "$2" "$3" ;;
+  logs) [[ $# -ge 3 ]] || usage; logs "$2" "$3" "${4:-100}" ;;
   test) shift; run_test "$@" ;;
-  sql) run_sql ;;
+  sql) run_sql "${2:-}" ;;
   seed-revert) [[ $# -eq 2 ]] || usage; seed_revert "$2" ;;
   seed) shift; seed "$@" ;;
   unseed) [[ $# -eq 2 ]] || usage; unseed "$2" ;;
