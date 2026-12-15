@@ -35,8 +35,9 @@ else
   [[ -n "$npm_bin" ]] || { echo "npm not found; run npm ci in $SEA/django/templates from a tmux pane"; exit 1; }
   echo "npm: $npm_bin"
   export PATH="$(dirname "$npm_bin"):$PATH"
-  (cd "$SEA/django/templates" && if [[ -f package-lock.json ]]; then npm ci --silent; else npm install --silent; fi)
-  echo "installed node_modules"
+  if (cd "$SEA/django/templates" && if [[ -f package-lock.json ]]; then npm ci --no-audit --no-fund --loglevel=error; else npm install --no-audit --no-fund --loglevel=error; fi) 2>&1 | tail -25; then
+    [[ -d $SEA/django/templates/node_modules ]] && echo "installed node_modules" || echo "npm FAILED (see above); continuing"
+  fi
 fi
 
 echo "== read-only DB user for the SEA DB"
