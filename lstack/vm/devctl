@@ -14,8 +14,9 @@
 #   devctl unseed <name>                   run the stored revert of an applied seed
 #   devctl seeds                           seeds applied and not yet reverted
 #   devctl env [tw|sea] <KEY>              whether the venv sets KEY (never prints the value)
-#   devctl reset tw|sea [--apply]          list files that differ from the checkout's HEAD; --apply
-#                                          backs them up, restores tracked ones, removes untracked ones
+#   devctl reset tw|sea [--apply]          list files that differ from the checkout's HEAD; --apply backs
+#                                          them up, restores tracked ones, removes untracked ones, then puts
+#                                          the checkout on the line's branch (leo or leo_sea) at origin
 #
 # Two product lines, each fixed to its own checkout, venv, tmux session, port and site:
 #   tw   ~/projects/scpbackend      activate_leo      session 9183  leo.jambolive.tv
@@ -233,7 +234,9 @@ env_check() {
 reset_line() {
   take_line "${1:-}" || usage
   local apply=${2:-} backup
-  local -a keep=(':(exclude,glob)**/migrations/[0-9]*.py' ':(exclude)tests/config/test-config.json')
+  local -a keep=(':(exclude,glob)**/migrations/[0-9]*.py' ':(exclude)tests/config')
+  local branch
+  if [[ $LINE == tw ]]; then branch=leo; else branch=leo_sea; fi
   [[ -z "$apply" || "$apply" == --apply ]] || usage
   cd "$(repo)"
   echo "== $(repo) on $(git branch --show-current) at $(git rev-parse --short HEAD)"
@@ -244,6 +247,7 @@ reset_line() {
   tr '\0' '\n' < /tmp/devctl-reset-mod.$$ | head -100 | sed 's/^/  M /'
   echo "untracked files (not gitignored): $(tr -cd '\0' < /tmp/devctl-reset-new.$$ | wc -c)"
   tr '\0' '\n' < /tmp/devctl-reset-new.$$ | head -100 | sed 's/^/  ? /'
+  [[ "$(git branch --show-current)" == "$branch" ]] || echo "branch: $(git branch --show-current), --apply switches to $branch"
   if [[ "$apply" != --apply ]]; then echo "preview only; rerun with --apply"; return; fi
   backup=$HOME/.local/share/devctl/reset-backups/$LINE-$(date +%Y%m%dT%H%M%S).tar.gz
   mkdir -p "$(dirname "$backup")"
@@ -253,7 +257,9 @@ reset_line() {
   echo "backup: $backup"
   xargs -0 -r git checkout HEAD -- < /tmp/devctl-reset-mod.$$
   xargs -0 -r rm -f -- < /tmp/devctl-reset-new.$$
-  echo "reset $LINE to $(git rev-parse --short HEAD)"
+  [[ "$(git branch --show-current)" == "$branch" ]] || git checkout -q "$branch"
+  if git fetch -q origin "$branch"; then git merge -q --ff-only "origin/$branch" || echo "warn: $branch has diverged from origin/$branch; left as is"; else echo "warn: fetch failed; $branch left at its local commit"; fi
+  echo "reset $LINE: $branch at $(git rev-parse --short HEAD)"
 }
 
 case "${1:-}" in
