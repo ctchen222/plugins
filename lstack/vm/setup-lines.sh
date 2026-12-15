@@ -26,7 +26,8 @@ echo "== frontend dependencies"
 if [[ -d $SEA/django/templates/node_modules ]]; then
   echo "node_modules exists"
 else
-  (cd "$SEA/django/templates" && if [[ -f package-lock.json ]]; then npm ci --silent; else npm install --silent; fi)
+  # npm comes from the interactive shell setup (.bashrc), which non-interactive ssh skips.
+  bash -ic "cd '$SEA/django/templates' && if [[ -f package-lock.json ]]; then npm ci --silent; else npm install --silent; fi" </dev/null
   echo "installed node_modules"
 fi
 
