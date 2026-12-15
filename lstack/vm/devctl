@@ -44,6 +44,7 @@ site() { if [[ $LINE == tw ]]; then echo leo.jambolive.tv; else echo leo2.jambol
 activate() { if [[ $LINE == tw ]]; then echo "$VENV_DIR/activate_leo"; else echo "$VENV_DIR/activate_leo_sea"; fi; }
 mysql_cnf() { if [[ $LINE == tw ]]; then echo "$HOME/.config/devctl/mysql.cnf"; else echo "$HOME/.config/devctl/mysql_sea.cnf"; fi; }
 session() { port; }
+win() { echo "=$(session):"; }
 dir_of() { case "$1" in server) echo "$(repo)/django" ;; npm) echo "$(repo)/django/templates" ;; *) usage ;; esac; }
 cmd_of() {
   case "$1" in
@@ -53,7 +54,7 @@ cmd_of() {
 }
 
 pane_in() {
-  tmux list-panes -t "=$(session)" -F '#{pane_id} #{pane_current_path}' 2>/dev/null |
+  tmux list-panes -t "$(win)" -F '#{pane_id} #{pane_current_path}' 2>/dev/null |
     awk -v d="$1" '$2 == d { print $1; exit }'
 }
 
@@ -78,7 +79,7 @@ status_line() {
   if ! tmux has-session -t "=$(session)" 2>/dev/null; then
     echo "tmux session $(session): missing (devctl start $LINE)"; return 1
   fi
-  tmux list-panes -t "=$(session)" -F 'pane #{pane_index}: #{pane_current_command} in #{pane_current_path}'
+  tmux list-panes -t "$(win)" -F 'pane #{pane_index}: #{pane_current_command} in #{pane_current_path}'
   if pane_children "$(dir_of server)" | grep -q runserver; then
     code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "http://127.0.0.1:$(port)/" || true)
     if [[ "$code" =~ ^[1-4][0-9][0-9]$ ]]; then echo "server: up on :$(port), HTTP $code"
@@ -104,10 +105,8 @@ start() {
   local s which
   s=$(session)
   [[ -d "$(repo)" ]] || { echo "devctl: $(repo) is missing" >&2; exit 1; }
-  if ! tmux has-session -t "=$s" 2>/dev/null; then
-    tmux new-session -d -s "$s" -c "$(dir_of server)"
-    tmux split-window -t "=$s" -c "$(dir_of npm)"
-  fi
+  tmux has-session -t "=$s" 2>/dev/null || tmux new-session -d -s "$s" -c "$(dir_of server)"
+  [[ -n "$(pane_in "$(dir_of npm)")" ]] || tmux split-window -t "$(win)" -c "$(dir_of npm)"
   for which in server npm; do
     if [[ -z "$(pane_children "$(dir_of "$which")")" ]]; then
       tmux send-keys -t "$(pane_of "$which")" "$(cmd_of "$which")" Enter
