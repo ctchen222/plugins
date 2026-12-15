@@ -21,7 +21,12 @@ def is_op(tok):
     return bool(tok) and set(tok) <= set(";&|<>()")
 
 
+SAFE_OPT = re.compile(r"^(ConnectTimeout=[0-9]+|BatchMode=yes)$")
+
+
 def allowed(args):
+    while len(args) >= 2 and args[0] == "-o" and SAFE_OPT.match(args[1]):
+        args = args[2:]
     if args[:2] == ["ndev", "devctl"]:
         return len(args) >= 3 and args[2] in VERBS and all(PLAIN.match(a) for a in args[3:])
     return args in (["-O", "check", "ndev"], ["-O", "exit", "ndev"], ["ndev", "true"])

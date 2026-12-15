@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Point Playwright at one product line's dev site and keep its session id fresh.
+# Writes the line's config in the scpbackend main checkout (both files are
+# gitignored), checks the session against the site, and prints the
+# TEST_CONFIG_FILE to export. tests/helpers/setup.js resolves an absolute
+# TEST_CONFIG_FILE as is, so the same config serves every worktree and never
+# enters a mutagen sync.
+#
+# The session id is read from stdin and never printed. Copy the `sessionid`
+# cookie from the browser yourself; this script does not read browser cookies.
+#
+# Usage:
+#   pw-session tw|sea            read a new session id from stdin, save it, check it
+#   pw-session tw|sea --check    check the saved session id only
+#   eval "$(pw-session sea --check --export)"   also export TEST_CONFIG_FILE
+#
+# Env: SCPBACKEND (default ~/project/scpbackend)
+set -u
+
+line="${1:-}"
+shift || true
+check_only=0
+print_export=0
+for arg in "$@"; do
+	case "$arg" in
+	--check) check_only=1 ;;
+	--export) print_export=1 ;;
+	-h|--help) sed -n '2,/^set -u/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+	*) echo "error: unknown option: $arg" >&2; exit 2 ;;
+	esac
+done
+
+case "$line" in
+tw) file=test-config.json; host=leo.jambolive.tv ;;
+sea) file=test-config.sea.json; host=leo2.jambolive.tv ;;
+-h|--help) sed -n '2,/^set -u/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+*) echo "usage: pw-session tw|sea [--check] [--export]" >&2; exit 2 ;;
+esac
+
+repo="${SCPBACKEND:-$HOME/project/scpbackend}"
+dir="$repo/tests/config"
+config="$dir/$file"
+template="$dir/test-config.json"
+[ -d "$dir" ] || { echo "error: no $dir (set SCPBACKEND)" >&2; exit 1; }
+
+if [ "$check_only" -eq 0 ]; then
+	if [ -t 0 ]; then
+		printf 'sessionid for %s: ' "$host" >&2
+		IFS= read -rs sid
+		echo >&2
+	else
+		IFS= read -r sid
+	fi
+	[ -n "$sid" ] || { echo "error: empty session id" >&2; exit 1; }
+	[ -f "$config" ] || [ -f "$template" ] || { echo "error: neither $config nor $template exists" >&2; exit 1; }
+	PW_SID="$sid" python3 -I - "$config" "$template" "$host" <<'PY' || exit 1
+import json, os, sys
+config, template, host = sys.argv[1:4]
+source = config if os.path.exists(config) else template
+with open(source, encoding='utf-8') as f:
+    data = json.load(f)
+data['baseUrl'] = f'https://{host}'
+data['cookieDomain'] = host
+data['sessionId'] = os.environ['PW_SID']
+tmp = config + '.tmp'
+with open(tmp, 'w', encoding='utf-8') as f:
+    json.dump(data, f, ensure_ascii=False, indent=2)
+    f.write('\n')
+os.chmod(tmp, 0o600)
+os.replace(tmp, config)
+PY
+	unset sid
+fi
+
+[ -f "$config" ] || { echo "error: no $config; run without --check to create it" >&2; exit 1; }
+
+read -r base ua sid < <(python3 -I - "$config" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1], encoding='utf-8'))
+print(c.get('baseUrl', ''), (c.get('userAgent') or 'pw-session').replace(' ', '\x1f'), c.get('sessionId', ''))
+PY
+)
+ua="${ua//$'\x1f'/ }"
+
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 -A "$ua" \
+	-H "Cookie: sessionid=$sid" -H 'Content-Type: application/x-www-form-urlencoded' \
+	--data 'application=scp2025&from_session=true' "$base/api/token/convert/")
+unset sid
+
+if [ "$code" = 200 ]; then
+	echo "ok: $line session valid on $base ($config)" >&2
+else
+	echo "fail: $line session check HTTP $code on $base; copy a fresh sessionid and rerun without --check" >&2
+	[ "$print_export" -eq 1 ] || exit 1
+fi
+[ "$print_export" -eq 1 ] && echo "export TEST_CONFIG_FILE='$config'"
+[ "$code" = 200 ]

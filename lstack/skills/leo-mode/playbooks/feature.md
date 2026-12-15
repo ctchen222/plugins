@@ -16,7 +16,7 @@ Start from the approved design.md (SKILL.md § Team flow). Work in a `.claude/wo
 6. Finish per dev-flow, rerunning step 5 after any code change: phase 4 (`/simplify`), phase 5 (`/doc-generator`, then align design.md and plan.md once), phase 6 (KB drafts, written only with Leo's approval), phase 7 (`/pre-push-review`, every `high` fixed).
 7. Commit the feature as one commit, docs included. Split only when it exceeds the size limits (SKILL.md § Team flow), using the **sequence-verifiable-units** principle skill so each commit stands on its own.
 8. If the design is contested, `interrogate` before shipping.
-9. Merge per SKILL.md § Team flow, Branches. When both lines ship it, merge `leo` into `leo_sea` in a `.claude/worktrees/<slug>-sea` worktree on `feature/<slug>-sea` from `origin/leo_sea`, resolve conflicts on SEA's side of the code, make it the live `sea` session, and rerun step 5 there with `devctl test sea`. Run **Opening a PR**, which pushes after Leo says go and hands off to **Babysit**. Before the final reply, `devctl unseed` every seed and revert dev config unless Leo says keep.
+9. Run **Opening a PR**. It pushes each line the task ships on after Leo says go, adds the git note, writes the PR description, and hands off to **Babysit**. Before the final reply, `devctl unseed` every seed and revert dev config unless Leo says keep.
 
 Code-coupled work (one feature, one migration) goes to a single owner with the checkpoint inline. That owner fans out internally after the blocking phase. Parent-level fan-out is for slices that produce independent artifacts (audits, cross-subsystem investigations, competing experiments). Rewrite the checkpoint at phase boundaries. Spawn a fresh owner rather than chaining interrupts.
 

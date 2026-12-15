@@ -1,22 +1,41 @@
 ### Opening a PR
 
-Invoked at the end of every other playbook. On scpbackend, opening a PR means pushing. The PRs to `verified/leo` and `verified/leo_sea` open themselves.
+Invoked at the end of every other playbook. On scpbackend, opening a PR means pushing. The PRs to `verified/leo` and `verified/leo_sea` open themselves, so never create one.
 
 Work from a git worktree off trunk (`leo` on scpbackend), and keep unrelated work out of it. Rebase into small, landable commits. Run `/simplify`, then `/pre-push-review`, over the diff before commit.
 
-Before every push on scpbackend: `scripts/pushcheck origin/<branch>` passes the size limits, every `high` from `/pre-push-review` is fixed, and Leo says go.
+Before every push on scpbackend: `scripts/pushcheck origin/<branch>` passes the size limits, every `high` from `/pre-push-review` is fixed, and Leo says go. Ask once, with the git note and the PR description below in the same message.
 
-Release notes come from git notes on `refs/notes/commits` (`django/scripts/cronjobs/release_scpbackend.sh`). Each feature commit gets one line in 繁體中文, `<小幫手或頁面> - <使用者看得到的改變>`, like the existing notes. Draft it, and ask for it in the same message as the go to push. Put it on the feature commit itself: a merge into `leo_sea` carries the same sha, so one note covers both lines.
+**Branches on scpbackend.** Fetch first. Push the feature commit to its line, then the other line if it ships there too.
+
+| The task ships on | Do |
+|---|---|
+| TW only | Rebase `feature/<slug>` onto `origin/leo`, rerun the checks if it moved, `git push origin HEAD:leo` |
+| SEA only | The worktree came from `leo_sea`. Rebase onto `origin/leo_sea`, `git push origin HEAD:leo_sea` |
+| TW and SEA | Push TW as above. Then in `.claude/worktrees/<slug>-sea` on `feature/<slug>-sea` from `origin/leo_sea`, `git merge origin/leo`, resolve conflicts on SEA's side, verify on the `sea` line (Feature step 5), and `git push origin HEAD:leo_sea` |
+
+Never cherry-pick between lines and never force-push `leo` or `leo_sea`. A rejected push means the branch moved: fetch, rebase or merge again, recheck, push.
+
+**Git note.** Release notes come from git notes on `refs/notes/commits` (`django/scripts/cronjobs/release_scpbackend.sh`). The feature commit gets one line in 繁體中文, `<小幫手或頁面> - <使用者看得到的改變>`, like the existing notes. The merge into `leo_sea` keeps the same sha, so one note covers both lines.
 
 ```bash
 git fetch origin refs/notes/commits:refs/notes/commits
 git notes add -m "<note>" <feature commit>
-git push origin leo                     # both lines: also, from the -sea worktree, git push origin HEAD:leo_sea
 git push origin refs/notes/commits
 ```
 
-A rejected notes push means someone else added notes: fetch again, re-add, push. Never force it. Then confirm each PR with `scripts/bbpr list <branch>`.
+A rejected notes push means someone else added notes: fetch again, re-add, push. Never force it. Check with `git notes show <feature commit>` after a fresh fetch.
 
-Title, and on scpbackend each commit subject: `type(scope): subject`, naming a real symbol when one carries the change. Body: a one-minute briefing under 40 lines with these `##` headings in order, dropping empty ones: `## Why`, `## What changed`, `## Scope`, `## Tradeoffs` (only rejected alternatives a reviewer would otherwise ask about), `## Blast Radius`, `## Verification`.
+**PR description.** Write it in 繁體中文 to `~/.claude/leo-runs/<slug>/pr-description.md`, run it through **technical-writing** and **unslop**, and show it to Leo for the Bitbucket PR or the Trello card. Pick the sections that fit the task, in this order, dropping ones with nothing to say:
 
-Stack follow-ups by base branch. Open PRs ready, through the run's PR tool with `draft: false`. Without one, use `gh pr create` without `--draft`, or `origin pr create --status open` when Origin's CLI resolves the repository. Opening a PR does not start a babysit. On scpbackend it does: run **Babysit** in `drive` mode on both PRs.
+| Task | Sections |
+|---|---|
+| Feature | `## 需求`, `## 現況`, `## 做法`, `## 結果`, `## 驗證`, `## 影響範圍` |
+| Bug fix | `## 問題`, `## 重現`, `## 原因`, `## 修正`, `## 驗證`, `## 影響範圍` |
+| Refactor, performance | `## 目的`, `## 做法`, `## 驗證` (behavior unchanged, or the numbers before and after) |
+
+`## 需求` quotes the ticket or design.md. `## 結果` says what a seller or buyer now sees, not which functions changed. `## 驗證` names the tests, the Playwright spec and the site it ran on. Keep it under 40 lines, and put long tables in a linked file. End with 建議附圖: for each section, the screenshot or file that shows it best, with its path from the walkthrough or evidence folder.
+
+Commit subjects and bodies stay English, `type(scope): subject`, naming a real symbol when one carries the change, with UI wording quoted in Chinese.
+
+After the push, confirm each branch and its note on the remote, and each PR with `scripts/bbpr list <branch>`. Then run **Babysit** in `drive` mode on each PR.
