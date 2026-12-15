@@ -108,7 +108,7 @@ start() {
   tmux has-session -t "=$s" 2>/dev/null || tmux new-session -d -s "$s" -c "$(dir_of server)"
   [[ -n "$(pane_in "$(dir_of npm)")" ]] || tmux split-window -t "$(win)" -c "$(dir_of npm)"
   for which in server npm; do
-    if [[ -z "$(pane_children "$(dir_of "$which")")" ]]; then
+    if [[ "$(tmux display-message -p -t "$(pane_of "$which")" '#{pane_current_command}')" =~ ^-?(bash|zsh|sh)$ ]]; then
       tmux send-keys -t "$(pane_of "$which")" "$(cmd_of "$which")" Enter
       echo "started $which in session $s: $(cmd_of "$which")"
     else
