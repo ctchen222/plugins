@@ -26,8 +26,16 @@ echo "== frontend dependencies"
 if [[ -d $SEA/django/templates/node_modules ]]; then
   echo "node_modules exists"
 else
-  # npm comes from the interactive shell setup (.bashrc), which non-interactive ssh skips.
-  bash -ic "cd '$SEA/django/templates' && if [[ -f package-lock.json ]]; then npm ci --silent; else npm install --silent; fi" </dev/null
+  # npm is set up by the login shell that tmux panes start, which plain ssh skips.
+  npm_bin=$(bash -lc 'command -v npm' 2>/dev/null </dev/null || true)
+  if [[ -z "$npm_bin" ]]; then
+    npm_bin=$(ls -d "$HOME"/.nvm/versions/node/*/bin/npm "$HOME"/.volta/bin/npm "$HOME"/n/bin/npm \
+      "$HOME"/.local/bin/npm /usr/local/bin/npm 2>/dev/null | tail -1 || true)
+  fi
+  [[ -n "$npm_bin" ]] || { echo "npm not found; run npm ci in $SEA/django/templates from a tmux pane"; exit 1; }
+  echo "npm: $npm_bin"
+  export PATH="$(dirname "$npm_bin"):$PATH"
+  (cd "$SEA/django/templates" && if [[ -f package-lock.json ]]; then npm ci --silent; else npm install --silent; fi)
   echo "installed node_modules"
 fi
 
