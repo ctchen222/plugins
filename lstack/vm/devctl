@@ -14,6 +14,8 @@
 #   devctl unseed <name>                   run the stored revert of an applied seed
 #   devctl seeds                           seeds applied and not yet reverted
 #   devctl env [tw|sea] <KEY>              whether the venv sets KEY (never prints the value)
+#   devctl reset tw|sea [--apply]          list files that differ from the checkout's HEAD; --apply
+#                                          backs them up, restores tracked ones, removes untracked ones
 #
 # Two product lines, each fixed to its own checkout, venv, tmux session, port and site:
 #   tw   ~/projects/scpbackend      activate_leo      session 9183  leo.jambolive.tv
@@ -33,7 +35,7 @@ TEST_SETTINGS=scpbackend.settings.test
 SEED_DIR=$HOME/.local/share/devctl/seeds
 SQL_MAX_ROWS=500
 
-usage() { sed -n '6,21p' "$0" | sed 's/^# //' >&2; exit 2; }
+usage() { sed -n '6,23p' "$0" | sed 's/^# //' >&2; exit 2; }
 
 LINE=tw
 take_line() { if [[ "${1:-}" == tw || "${1:-}" == sea ]]; then LINE=$1; return 0; fi; return 1; }
@@ -228,7 +230,34 @@ env_check() {
   )
 }
 
+reset_line() {
+  take_line "${1:-}" || usage
+  local apply=${2:-} backup
+  local -a keep=(':(exclude,glob)**/migrations/[0-9]*.py' ':(exclude)tests/config/test-config.json')
+  [[ -z "$apply" || "$apply" == --apply ]] || usage
+  cd "$(repo)"
+  echo "== $(repo) on $(git branch --show-current) at $(git rev-parse --short HEAD)"
+  git diff -z --name-only HEAD -- . "${keep[@]}" > /tmp/devctl-reset-mod.$$
+  git ls-files -z --others --exclude-standard -- . "${keep[@]}" > /tmp/devctl-reset-new.$$
+  trap 'rm -f /tmp/devctl-reset-mod.$$ /tmp/devctl-reset-new.$$' EXIT
+  echo "changed tracked files: $(tr -cd '\0' < /tmp/devctl-reset-mod.$$ | wc -c)"
+  tr '\0' '\n' < /tmp/devctl-reset-mod.$$ | head -100 | sed 's/^/  M /'
+  echo "untracked files (not gitignored): $(tr -cd '\0' < /tmp/devctl-reset-new.$$ | wc -c)"
+  tr '\0' '\n' < /tmp/devctl-reset-new.$$ | head -100 | sed 's/^/  ? /'
+  if [[ "$apply" != --apply ]]; then echo "preview only; rerun with --apply"; return; fi
+  backup=$HOME/.local/share/devctl/reset-backups/$LINE-$(date +%Y%m%dT%H%M%S).tar.gz
+  mkdir -p "$(dirname "$backup")"
+  cat /tmp/devctl-reset-mod.$$ /tmp/devctl-reset-new.$$ |
+    xargs -0 -r sh -c 'for f; do [ -e "$f" ] && printf "%s\0" "$f"; done' sh |
+    tar czf "$backup" --null -T -
+  echo "backup: $backup"
+  xargs -0 -r git checkout HEAD -- < /tmp/devctl-reset-mod.$$
+  xargs -0 -r rm -f -- < /tmp/devctl-reset-new.$$
+  echo "reset $LINE to $(git rev-parse --short HEAD)"
+}
+
 case "${1:-}" in
+  reset) reset_line "${2:-}" "${3:-}" ;;
   status) status "${2:-}" ;;
   start) start "${2:-}" ;;
   restart) [[ $# -eq 3 ]] || usage; restart "$2" "$3" ;;

@@ -12,7 +12,7 @@ import sys
 
 REMOTE = {"ssh", "scp", "sftp", "rsync", "sshfs"}
 VERBS = {"status", "restart", "logs", "test", "sql", "seed-revert", "seed",
-         "unseed", "seeds", "env", "start", "help"}
+         "unseed", "seeds", "env", "start", "reset", "help"}
 NDEV = re.compile(r"ndev|13\.125\.3\.253|8272|\$|`")
 PLAIN = re.compile(r"^[A-Za-z0-9_.:-]+$")
 
