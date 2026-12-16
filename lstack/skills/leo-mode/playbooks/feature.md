@@ -4,6 +4,7 @@
 
 Start from the approved design.md (SKILL.md § Team flow). Work in a `.claude/worktrees/<slug>` worktree on `feature/<slug>` from the line's branch (`leo` when TW ships it, `leo_sea` for SEA only), and make it the live mutagen session of that line (SKILL.md § Team flow, Sync).
 
+0. A new feature or fix with no folder under `工作記錄/Issues/` starts with **Issue notes**. Its 現況 and FAE questions become the input to design.md.
 1. Trace the affected subsystem, plus the KB entries dev-flow phase 0 surfaced. When both lines ship it, compare the functions you will touch with `git show origin/leo_sea:<path>` and write what differs under 「TW 與 SEA」 in design.md. Different behavior is an Ask Leo.
 2. `architect` for the shape. Turn design.md's success criteria into a Playwright spec (per `dev-integration-testing`) and Django test cases. That is the bar for every later step. A spec whose data is missing fails rather than skips, and gets its data from a `devctl seed` with a stored revert. dev-flow phase 2 writes `plan.md`, with an estimate of non-doc lines and the commit and push batches it implies.
 3. Write the throughput checkpoint as four todo items. A dimension that genuinely does not apply (single file, no fan-out) keeps its item with `n/a: <reason>` rather than being dropped:
