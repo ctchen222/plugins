@@ -16,7 +16,18 @@ Before every push on scpbackend: `scripts/pushcheck origin/<branch>` passes the 
 
 Never cherry-pick between lines and never force-push `leo` or `leo_sea`. A rejected push means the branch moved: fetch, rebase or merge again, recheck, push.
 
-**Git note.** Release notes come from git notes on `refs/notes/commits` (`django/scripts/cronjobs/release_scpbackend.sh`). The feature commit gets one line in 繁體中文, `<小幫手或頁面> - <使用者看得到的改變>`, like the existing notes. The merge into `leo_sea` keeps the same sha, so one note covers both lines.
+**Git note.** Release notes come from git notes on `refs/notes/commits` (`django/scripts/cronjobs/release_scpbackend.sh`). Non-technical staff read them, so write for a CS agent who must tell a seller where to look and what they will see.
+
+- Format: `<功能位置，用畫面上的名稱和 → 連接>：<改了什麼>，<對誰有什麼用或怎麼用>`. One or two sentences, 繁體中文, spoken wording.
+- Never a variable, pc key, function, file, or English abbreviation. Name a setting by its on-screen label and where to switch it.
+- Draft it from 驗收.md § 改了什麼. Test it: someone who reads only this note knows where to click and what changed.
+
+| | |
+|---|---|
+| ❌ | 出貨通知新增 serial、quantity 參數 |
+| ✅ | 商家設定 → 訊息內容設定 → 出貨通知：多了「付款單號」「商品數量」兩個按鈕，商家可以在出貨通知裡帶出這次出貨的付款單號和商品總件數。收款通知、訂單處理通知的「訂單編號」按鈕改名為「付款單號」，帶出的內容不變。 |
+
+The merge into `leo_sea` keeps the same sha, so one note covers both lines.
 
 ```bash
 git fetch origin refs/notes/commits:refs/notes/commits

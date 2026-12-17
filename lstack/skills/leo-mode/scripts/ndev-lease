@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Lease a product line's VM checkout so parallel Claude sessions don't sync over each other.
+
+  ndev-lease acquire <tw|sea> <slug> [worktree]   take the line (or refresh your own lease)
+  ndev-lease release <tw|sea> <slug>              mark done; the next session may take it
+  ndev-lease status                               show both leases
+
+One lease file per line in ~/.claude/leo-runs/leases/<line>.json. A lease is free when it is
+missing, marked done, its Claude process is gone, or its heartbeat is older than STALE_MIN.
+Taking a line from another slug pauses that line's sessions, runs `devctl reset <line> --apply`,
+then resumes or creates this slug's one-way-safe session. Other sessions are only paused.
+"""
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+STALE_MIN = 30
+LEASES = Path.home() / '.claude' / 'leo-runs' / 'leases'
+VM_DIR = {'tw': 'scpbackend', 'sea': 'scpbackend_sea'}
+REPO = Path.home() / 'project' / 'scpbackend'
+
+
+def claude_pid():
+    pid = os.getppid()
+    while pid > 1:
+        out = subprocess.run(['ps', '-o', 'ppid=,comm=', '-p', str(pid)],
+                             capture_output=True, text=True).stdout.split(None, 1)
+        if len(out) < 2:
+            break
+        if os.path.basename(out[1].strip()) == 'claude':
+            return pid
+        pid = int(out[0])
+    return os.getppid()
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def read(line):
+    f = LEASES / f'{line}.json'
+    return json.loads(f.read_text()) if f.exists() else None
+
+
+def write(line, lease):
+    (LEASES / f'{line}.json').write_text(json.dumps(lease, ensure_ascii=False, indent=1))
+
+
+def free_reason(lease):
+    if not lease:
+        return 'no lease'
+    if lease['state'] == 'done':
+        return 'released'
+    if not alive(lease['pid']):
+        return 'owner process gone'
+    age = (time.time() - lease['beat']) / 60
+    if age > STALE_MIN:
+        return f'heartbeat {age:.0f} min old'
+    return None
+
+
+def describe(lease):
+    if not lease:
+        return 'free'
+    age = (time.time() - lease['beat']) / 60
+    return f"{lease['slug']} ({lease['state']}, pid {lease['pid']}, beat {age:.0f} min ago)"
+
+
+def run(cmd, check=True):
+    print('$', ' '.join(cmd), flush=True)
+    return subprocess.run(cmd, check=check)
+
+
+def take(line, slug, worktree):
+    session = f'scpbackend-{slug}'
+    run(['mutagen', 'sync', 'pause', '--label-selector', f'target=ndev-{line}'], check=False)
+    run(['ssh', 'ndev', 'devctl', 'reset', line, '--apply'])
+    if run(['mutagen', 'sync', 'resume', session], check=False).returncode != 0:
+        run(['mutagen', 'sync', 'create', f'--name={session}', f'--label=target=ndev-{line}',
+             '--mode=one-way-safe', "--ignore=**/migrations/[0-9]*.py",
+             '--ignore=tests/config/test-config.json',
+             str(worktree), f'ndev:/home/leo/projects/{VM_DIR[line]}'])
+    run(['mutagen', 'sync', 'flush', session])
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] not in ('acquire', 'release', 'status'):
+        sys.exit(__doc__)
+    LEASES.mkdir(parents=True, exist_ok=True)
+    with open(LEASES / '.lock', 'w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if argv[1] == 'status':
+            for line in VM_DIR:
+                print(f'{line}: {describe(read(line))}')
+            return
+        if len(argv) < 4 or argv[2] not in VM_DIR:
+            sys.exit(__doc__)
+        line, slug = argv[2], argv[3]
+        lease = read(line)
+        mine = lease and lease['slug'] == slug
+        if argv[1] == 'release':
+            if not mine:
+                sys.exit(f'{line} is held by {describe(lease)}, not {slug}')
+            lease.update(state='done', beat=time.time())
+            write(line, lease)
+            print(f'{line}: released by {slug}')
+            return
+        worktree = Path(argv[4]) if len(argv) > 4 else REPO / '.claude' / 'worktrees' / slug
+        if not mine:
+            reason = free_reason(lease)
+            if reason is None:
+                print(f'{line} is busy: {describe(lease)}. Wait for it to release.')
+                sys.exit(3)
+            print(f'{line}: taking over from {describe(lease)} ({reason})')
+            take(line, slug, worktree)
+        elif lease['state'] == 'done':
+            run(['mutagen', 'sync', 'pause', '--label-selector', f'target=ndev-{line}'], check=False)
+            run(['mutagen', 'sync', 'resume', f'scpbackend-{slug}'])
+            run(['mutagen', 'sync', 'flush', f'scpbackend-{slug}'])
+        write(line, {'slug': slug, 'pid': claude_pid(), 'state': 'running', 'beat': time.time()})
+        print(f'{line}: held by {slug}')
+
+
+if __name__ == '__main__':
+    main(sys.argv)

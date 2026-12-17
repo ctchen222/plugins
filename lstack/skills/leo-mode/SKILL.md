@@ -45,7 +45,7 @@ scpbackend has a team process, `.claude/skills/dev-flow`. Playbooks run its phas
 |---|---|
 | Product lines | Two lines, each fixed end to end (Lines row). Name the task's line or lines in design.md before tracing, then read that line's code and team skills, from its worktree or `git show origin/<branch>:<path>`. The main checkout may be on either line |
 | Lines | `tw`: branch `leo`, VM `/home/leo/projects/scpbackend`, venv `activate_leo`, tmux session `9183`, `https://leo.jambolive.tv`, mutagen label `target=ndev-tw`. `sea`: branch `leo_sea`, VM `/home/leo/projects/scpbackend_sea`, venv `activate_leo_sea`, tmux session `8183`, `https://leo2.jambolive.tv`, label `target=ndev-sea`. Each line has its own DB. Both run at once |
-| Sync | At most one mutagen session per line is live. A worktree syncs only to its own line's VM checkout. See Sync commands below |
+| Sync | At most one mutagen session per line is live, and it holds the line's lease (`scripts/ndev-lease`). A worktree syncs only to its own line's VM checkout. See Sync commands below |
 | Server control | Everything that needs `ssh ndev` goes through `ssh ndev devctl`, line first: `status [line]`, `start <line>`, `restart <line> server\|npm`, `logs <line> server\|npm [n]`, `test <line> <label>`, `sql <line>` (query on stdin: `echo "SELECT ..." \| ssh ndev devctl sql tw`), `seed-revert <name>`, `seed <line> <name>`, `unseed <name>`, `seeds` (scripts on stdin, run in `manage.py shell` with the line's venv), `env <line> <KEY>` (set or unset, never the value), `reset <line> [--apply]` (see Sync commands). Tests run `manage.py test`, not pytest |
 | Translations | A feature commit never touches `.po`, `.mo` or `templates/locales/*.json`. Wrap new text: `_()` in Python, `{% trans %}` in templates, `t()` in React. The i18n pipeline (`django/scripts/i18n_auto/`, Google Sheet as source) collects, translates and writes them back, with a weekly Monday sync commit. Reuse an existing msgid character for character, full-width brackets included, to get its translation now. A new msgid shows the Chinese source on SEA until the next sync, so name it in the reply. Tests never assert translated text |
 | Branches | TW and SEA: `feature/<slug>` from `leo` → merge into `leo` → merge `leo` into `leo_sea`. TW only: from `leo` → merge into `leo`. SEA only: `feature/<slug>` from `leo_sea` → merge into `leo_sea`. Never cherry-pick between lines: it changes the sha, and the git note stays behind |
@@ -54,7 +54,17 @@ scpbackend has a team process, `.claude/skills/dev-flow`. Playbooks run its phas
 
 ### Sync commands
 
-Make a worktree the live session of its line. `<line>` is `tw` or `sea`, `<vm-dir>` is `scpbackend` or `scpbackend_sea`. Create it the first time, resume it after that.
+**Take the line through the lease first.** Several Claude sessions share one VM checkout per line, so a live sync must hold that line's lease:
+
+```bash
+<this skill's folder>/scripts/ndev-lease acquire <line> <slug>   # take or refresh; exit 3 = busy
+<this skill's folder>/scripts/ndev-lease release <line> <slug>   # after Feature step 5's checks
+<this skill's folder>/scripts/ndev-lease status
+```
+
+`acquire` takes a free line: pauses its sessions, runs `devctl reset <line> --apply`, resumes or creates this slug's session, and flushes. A lease is free when it is released, its Claude process is gone, or its heartbeat is over 30 minutes old. Run `acquire` again before each `devctl test` or site check, which refreshes the heartbeat. Exit 3 names the slug holding the line: tell Leo and wait with Monitor on `ndev-lease status`. Never take a busy line by running the commands below by hand. Release once verification is done. Checks later in the run acquire again.
+
+The commands `acquire` runs, for reading a failure. `<line>` is `tw` or `sea`, `<vm-dir>` is `scpbackend` or `scpbackend_sea`:
 
 ```bash
 mutagen sync pause --label-selector target=ndev-<line>
