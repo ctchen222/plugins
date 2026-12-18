@@ -29,6 +29,8 @@ Never cherry-pick between lines and never force-push `leo` or `leo_sea`. A rejec
 
 The merge into `leo_sea` keeps the same sha, so one note covers both lines.
 
+A feature on both lines often needs extra SEA-only commits on `leo_sea` (conflict fixes, SEA's own variant of a flow). The release script lists every note in each line's range, so a second note shows up as a second release line on SEA. Add one only when SEA users see something the TW note does not already say, such as a SEA-only option or a different place to find it. Write it as the difference from the TW note. Adaptations, conflict fixes and SEA wiring get no note. When unsure, show Leo the draft in the push question and let him decide.
+
 ```bash
 git fetch origin refs/notes/commits:refs/notes/commits
 git notes add -m "<note>" <feature commit>
