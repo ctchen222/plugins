@@ -2,7 +2,13 @@
 
 **You own three files Leo can follow and compare. He owns the questions he takes to the FAE.** Use it when Leo starts a new feature or fix, before any code, and when he asks to reproduce the current state. It feeds dev-flow phases 0 and 1.
 
-The folder is `/Users/leochen/Downloads/Jambolive/工作記錄/Issues/<名稱>/`. Leo's Obsidian note `<名稱>.md` is already there. Write the folder's absolute path to `~/.claude/leo-runs/<slug>/issue` once the slug exists, so Worktree cleanup can archive it. Add links to it. Never rewrite it. A good example of 重現.md and 驗收.md is `Issues/VVIP 商家設定-出貨通知新增付款單號與商品數量參數/`. Match its shape and length.
+Every task has a folder: `/Users/leochen/Downloads/Jambolive/工作記錄/Issues/<分類>/<名稱>/`. The 分類 folders are the ones already there: `VVIP` (Trello title starts with VVIP), `OPIssue` (an OP ticket), `Uncatogorized` (anything else), and `Archive` (finished, moved by Worktree cleanup). Use the names exactly as they are on disk, typos included. `<名稱>` is the Trello card title.
+
+- Folder exists: Leo's Obsidian note `<名稱>.md` is in it. Add links to it. Never rewrite it.
+- No folder yet: create it in its 分類 with `<名稱>.md` holding the Trello card link and links to the files below, then the files.
+- Write the folder's absolute path to `~/.claude/leo-runs/<slug>/issue` once the slug exists, so Worktree cleanup can archive it.
+
+Every folder gets the same files, whatever the 分類. A good example of 重現.md and 驗收.md is `VVIP 商家設定-出貨通知新增付款單號與商品數量參數/`, under `Issues/VVIP/` or, once merged, `Issues/Archive/VVIP/`. Match its shape and length.
 
 ```
 <名稱>/
