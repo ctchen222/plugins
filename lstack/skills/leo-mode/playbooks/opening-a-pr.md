@@ -4,6 +4,8 @@ Invoked at the end of every other playbook. On scpbackend, opening a PR means pu
 
 Work from a git worktree off trunk (`leo` on scpbackend), and keep unrelated work out of it. Rebase into small, landable commits. Run `/simplify`, then `/pre-push-review`, over the diff before commit.
 
+A message from Leo that asks a question gets an answer and nothing else, even when it also says go: answer, then ask again. Before committing, run `scripts/bbpr list <branch>` for each line it ships on. An OPEN PR means the push joins it: say which PR number in the push question.
+
 Before every push on scpbackend: `scripts/pushcheck origin/<branch>` passes the size limits, every `high` from `/pre-push-review` is fixed, and Leo says go. Ask once, with the git note and the PR description below in the same message.
 
 **Branches on scpbackend.** Fetch first. Push the feature commit to its line, then the other line if it ships there too.

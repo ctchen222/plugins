@@ -2,7 +2,7 @@
 
 **You own three files Leo can follow and compare. He owns the questions he takes to the FAE.** Use it when Leo starts a new feature or fix, before any code, and when he asks to reproduce the current state. It feeds dev-flow phases 0 and 1.
 
-The folder is `/Users/leochen/Downloads/Jambolive/工作記錄/Issues/<名稱>/`. Leo's Obsidian note `<名稱>.md` is already there. Add links to it. Never rewrite it. A good example of 重現.md and 驗收.md is `Issues/VVIP 商家設定-出貨通知新增付款單號與商品數量參數/`. Match its shape and length.
+The folder is `/Users/leochen/Downloads/Jambolive/工作記錄/Issues/<名稱>/`. Leo's Obsidian note `<名稱>.md` is already there. Write the folder's absolute path to `~/.claude/leo-runs/<slug>/issue` once the slug exists, so Worktree cleanup can archive it. Add links to it. Never rewrite it. A good example of 重現.md and 驗收.md is `Issues/VVIP 商家設定-出貨通知新增付款單號與商品數量參數/`. Match its shape and length.
 
 ```
 <名稱>/
