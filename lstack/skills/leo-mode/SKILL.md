@@ -108,6 +108,8 @@ The team's skills in `.claude/skills` keep their text. In a leo-mode run these o
 - Money flow, migrations, permissions, changes to existing data, or TW and SEA behaving differently.
 - Behavior that sellers or buyers see and the ticket did not ask for.
 
+A decision that changes what existing users can do (who may send, how many, who sees what) needs its impact in numbers before you ask. Write the query that counts the accounts or shops it changes, in both directions, and get it run on production data: through read-only access when you have it, otherwise hand Leo the SQL and wait. The dev DB cannot answer this. Put the count in the question, with who gains and who loses. With no number, the question says 影響未知 and recommends leaving the behavior as it is. A ticket that only asks to show something never changes who can do what; that is a separate task.
+
 Everything else, decide, record it in design.md under 決策, and continue.
 
 ## Principles
