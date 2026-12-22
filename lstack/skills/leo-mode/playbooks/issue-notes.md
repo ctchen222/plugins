@@ -2,10 +2,10 @@
 
 **You own three files Leo can follow and compare. He owns the questions he takes to the FAE.** Use it when Leo starts a new feature or fix, before any code, and when he asks to reproduce the current state. It feeds dev-flow phases 0 and 1.
 
-Every task has a folder: `/Users/leochen/Downloads/Jambolive/工作記錄/Issues/<分類>/<名稱>/`. The 分類 folders are the ones already there: `VVIP` (Trello title starts with VVIP), `OPIssue` (an OP ticket), `Uncatogorized` (anything else), and `Archive` (finished, moved by Worktree cleanup). Use the names exactly as they are on disk, typos included. `<名稱>` is the Trello card title.
+Every task has a folder: `/Users/leochen/Downloads/Jambolive/工作記錄/Issues/<分類>/<名稱>/`. The 分類 folders are the ones already there: `VVIP` (a VVIP request), `OPIssue` (an OP ticket), `Uncatogorized` (anything else), and `Archive` (finished, moved by Worktree cleanup). Use the names exactly as they are on disk, typos included. `<名稱>` is a short name you write that says what changes and where, like `VVIP 商家設定-出貨通知新增付款單號與商品數量參數`. Leo may paste a Trello card or just describe the task; the name never has to match a card title.
 
 - Folder exists: Leo's Obsidian note `<名稱>.md` is in it. Add links to it. Never rewrite it.
-- No folder yet: create it in its 分類 with `<名稱>.md` holding the Trello card link and links to the files below, then the files.
+- No folder yet: create it in its 分類 with `<名稱>.md` holding the Trello card link when there is one, and links to the files below, then the files.
 - Write the folder's absolute path to `~/.claude/leo-runs/<slug>/issue` once the slug exists, so Worktree cleanup can archive it.
 
 Every folder gets the same files, whatever the 分類. A good example of 重現.md and 驗收.md is `VVIP 商家設定-出貨通知新增付款單號與商品數量參數/`, under `Issues/VVIP/` or, once merged, `Issues/Archive/VVIP/`. Match its shape and length.
@@ -24,9 +24,10 @@ The product line comes from the URL: `leo.jambolive.tv` is TW, `leo2.jambolive.t
 
 #### 需求.md
 
-1. `## 需求原文`: the Trello card Leo pasted, verbatim. Never edit it.
+1. `## 需求原文`: what Leo pasted or said, verbatim, with the Trello link when there is one. Never edit it.
 2. `## 我的理解`: what changes for whom, as a short table (誰 / 在哪裡 / 現在 / 改完). Name the line or lines it ships on.
-3. `## 待確認`: one block per FAE question, blocking questions first, then a checklist of them so Leo can tick them off.
+3. **Grill Leo first, when needed.** When the logic is hard for you to settle, or Leo's wording leaves room for two readings that would only surface as a bug after the build, interview him with the **grill-me** skill before writing 待確認. One question at a time, walking the decision tree from the root, each question built on the last answer. Each question says what the code does now (`file:line`) and your recommended answer. Answer from the code yourself whatever the code can answer. Leo marks each answer 確定 or 問 FAE; 問 FAE goes into 待確認. Stop when every branch is settled, and add the decisions to 我的理解, one line each. A simple task (one new parameter, a text change) skips this.
+4. `## 待確認`: one block per FAE question, blocking questions first, then a checklist of them so Leo can tick them off.
 
    | Line | Content |
    |---|---|
