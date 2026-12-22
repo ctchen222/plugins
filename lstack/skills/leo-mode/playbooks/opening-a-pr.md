@@ -41,15 +41,37 @@ git push origin refs/notes/commits
 
 A rejected notes push means someone else added notes: fetch again, re-add, push. Never force it. Check with `git notes show <feature commit>` after a fresh fetch.
 
-**PR description.** Write it in 繁體中文 to `~/.claude/leo-runs/<slug>/pr-description.md`, run it through **technical-writing** and **unslop**, and show it to Leo for the Bitbucket PR or the Trello card. Pick the sections that fit the task, in this order, dropping ones with nothing to say:
+**PR description.** Draft it right after the commit, before the push question, so Leo only edits. The scpbackend PRs are the automatic `leo → verified/leo` ones and collect several tasks, so write one task section. Check the open PR with `scripts/bbpr list <branch>` and number the section after the tasks already there. Save it as `PR.md` in the task's Issue folder, so the images preview in Obsidian. Build it from `需求.md` and `驗收.md`, in 繁體中文, through **technical-writing** and **unslop**, keeping Leo's own words (`=>`, PA 單, 修改前/修改後). Show it in the push question.
 
-| Task | Sections |
-|---|---|
-| Feature | `## 需求`, `## 現況`, `## 做法`, `## 結果`, `## 驗證`, `## 影響範圍` |
-| Bug fix | `## 問題`, `## 重現`, `## 原因`, `## 修正`, `## 驗證`, `## 影響範圍` |
-| Refactor, performance | `## 目的`, `## 做法`, `## 驗證` (behavior unchanged, or the numbers before and after) |
+````markdown
+## Task <N>：<Issue 名稱>（commit `<sha>`）
 
-`## 需求` quotes the ticket or design.md. `## 結果` says what a seller or buyer now sees, not which functions changed. `## 驗證` names the tests, the Playwright spec and the site it ran on. Keep it under 40 lines, and put long tables in a linked file. End with 建議附圖: for each section, the screenshot or file that shows it best, with its path from the walkthrough or evidence folder.
+[Trello Card](<link>)        ← only when there is one
+
+### Requirement
+<What the seller or buyer runs into, one or two sentences. For a bug, one more on the cause.>
+
+### Context
+<The core decisions and why. Each FAE or teammate confirmation: who, when, what they decided, and the option it ruled out.>
+<The expected result in a sentence or two, or as a 現況 / 改完 table when it is a rule over combinations.>
+
+### Result
+* 修改前後
+| **修改前** | **修改後** |
+| --- | --- |
+| 📎 驗收/改前-<畫面>.png「<caption>」 | 📎 驗收/改後-<畫面>.png「<caption>」 |
+
+* End-to-end 測試流程與結果
+1. <設定>：<template or setting>
+2. 資料：<data table>  📎 驗收/對照1-<畫面>.png「<caption>」
+3. <action>
+   => <what shows, tied to the numbers above>  📎 驗收/對照N-<畫面>.png「<caption>」
+````
+
+- Context carries the most weight: a reviewer reads it to learn why the code looks this way. Take the decisions from 需求.md 我的理解 and the answered 待確認 blocks. Name the person and date for each confirmation (`FAE benice 12-16 確認…`). Leave out who waited on whom.
+- No section on how it was built: reviewers read the code for that. Result shows what a seller or buyer sees, never which functions changed.
+- Every Result item names the exact image that proves it: a 📎 with the file's path in the Issue folder (`驗收/改後-出貨通知.png`) and its caption, placed where Leo drags it in, in order. An item with no image says so and why. End with a checklist of the images in upload order. Leo uploads them; you cannot.
+- Keep a section under about 40 lines. A refactor with nothing to show writes Result as the tests and the numbers before and after.
 
 Commit subjects and bodies stay English, `type(scope): subject`, naming a real symbol when one carries the change, with UI wording quoted in Chinese.
 
